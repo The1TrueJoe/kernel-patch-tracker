@@ -1,0 +1,61 @@
+name: Kernel patch tracker
+description: Track where your Linux kernel patches stand — posted, queued in a subsystem tree, merged, or released.
+author: Joseph Telaak
+branding:
+  icon: git-commit
+  color: gray-dark
+
+inputs:
+  authors:
+    description: Author email addresses to track, one per line or comma separated. Matched against the commit author, not the committer.
+    required: true
+  trees:
+    description: Trees to scan, one per line or comma separated. A known name (mainline, linux-next, net-next, iio, asoc, drm-misc, …), or "name=https://url#ref".
+    required: false
+    default: |
+      mainline
+      linux-next
+  output:
+    description: Where to write the JSON.
+    required: false
+    default: patches.json
+  cache-dir:
+    description: Where the bare clones are kept. Cache this path between runs or every run re-clones.
+    required: false
+    default: .cache/kernel-patch-tracker
+  since:
+    description: How far back to scan each tree. Anything git's --since accepts.
+    required: false
+    default: 3 years ago
+  filter:
+    description: git partial-clone filter. tree:0 fetches the commit graph alone, which is what keeps mainline small enough for a hosted runner.
+    required: false
+    default: tree:0
+  lore:
+    description: Also search lore.kernel.org, so patches that are posted but not yet applied are reported rather than missing.
+    required: false
+    default: "true"
+  lore-limit:
+    description: Most lore messages to read per author.
+    required: false
+    default: "200"
+
+outputs:
+  json-path:
+    description: Absolute path to the JSON that was written.
+  changed:
+    description: "true when the result differs from the file that was already there, ignoring the timestamp."
+  total:
+    description: Patches found, across every status.
+  released:
+    description: Patches in a tagged kernel release.
+  queued:
+    description: Patches sitting in a subsystem tree.
+  posted:
+    description: Patches posted to a list and not yet applied anywhere.
+  summary:
+    description: The counts as a JSON object.
+
+runs:
+  using: node20
+  main: src/index.js

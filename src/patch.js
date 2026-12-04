@@ -1,0 +1,64 @@
+/**
+ * Patch identity.
+ *
+ * The same patch has a different SHA in every tree that carries it: a
+ * maintainer applies it with `git am`, and trees that rebase rewrite it again.
+ * What `git am` does preserve is the author name, the author email, the author
+ * date and the subject, so those are what identity is built from here.
+ *
+ * `git patch-id` would be stronger, but it needs the diff, and fetching blobs
+ * for mainline is the difference between a cheap scheduled job and one that no
+ * hosted runner will finish.
+ */
+
+const VERSION_PREFIX = /^\s*\[[^\]]*\]\s*/;
+
+/**
+ * Strip what differs between a posting and the commit it became.
+ *
+ * A mail subject carries `[PATCH net-next v3 2/7]`; the commit it becomes
+ * carries none of that. Everything inside the leading brackets goes, along with
+ * case and whitespace, so a posting and its commit land on the same key.
+ */
+export function normalizeSubject(subject) {
+  let text = String(subject ?? "");
+  // Repeated, because a resend can carry both [RESEND] and [PATCH v2].
+  for (let i = 0; i < 4 && VERSION_PREFIX.test(text); i++) text = text.replace(VERSION_PREFIX, "");
+  return text.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/**
+ * The subsystem prefix a kernel subject opens with — "net: dsa: b53" out of
+ * "net: dsa: b53: add LED support". Everything before the last ": " is the
+ * prefix by convention, and the remainder is the sentence.
+ */
+export function subsystemOf(subject) {
+  const text = String(subject ?? "").trim();
+  const cut = text.lastIndexOf(": ");
+  if (cut <= 0) return null;
+  const prefix = text.slice(0, cut).trim();
+  if (!prefix || prefix.length > 48) return null;
+  // Each segment of a real prefix is one token — "net", "dsa", "b53",
+  // "drm/bridge". A colon inside an ordinary sentence leaves a segment with a
+  // space in it ("Revert this"), which is how the two are told apart.
+  if (prefix.split(":").some((part) => part.trim().includes(" "))) return null;
+  return prefix;
+}
+
+/** Exact identity: one patch, one author, one moment it was written. */
+export const commitKey = (commit) =>
+  [String(commit.authorEmail ?? "").toLowerCase(), normalizeSubject(commit.subject), commit.authorDate].join("\u0000");
+
+/**
+ * Looser identity, for attaching a mailing-list posting to a commit.
+ *
+ * A posting's Date is when it was sent, which is not the author date of the
+ * commit it becomes, so the date cannot take part here. Subject and author
+ * alone can in principle collide across two unrelated patches; the cost is one
+ * merged row rather than a wrong status, which is the better failure.
+ */
+export const looseKey = (entry) =>
+  [String(entry.authorEmail ?? "").toLowerCase(), normalizeSubject(entry.subject)].join("\u0000");
+
+/** Highest wins. A patch is reported at the furthest point it has reached. */
+export const STATUS_RANK = { posted: 0, queued: 1, mainline: 2, released: 3 };

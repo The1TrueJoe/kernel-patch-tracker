@@ -1,0 +1,17 @@
+{
+  "name": "kernel-patch-tracker",
+  "version": "0.1.0",
+  "description": "Track where your Linux kernel patches stand — posted, queued in a subsystem tree, merged, or released.",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "kernel-patch-tracker": "src/cli.js" },
+  "exports": { ".": "./src/track.js" },
+  "files": ["src", "action.yml", "README.md", "LICENSE"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test test/",
+    "start": "node src/cli.js"
+  },
+  "keywords": ["linux", "kernel", "patches", "lore", "github-action", "upstream"],
+  "repository": { "type": "git", "url": "git+https://github.com/The1TrueJoe/kernel-patch-tracker.git" }
+}

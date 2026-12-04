@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: node --test test/
+
+  # Proves the action runs the way a consumer gets it. The "tree" is built here
+  # rather than cloned, so a pull request never pulls a kernel tree and the job
+  # cannot go red because kernel.org was slow.
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build a tree to scan
+        run: |
+          git init -q /tmp/tree
+          cd /tmp/tree
+          git config user.name "Ada Lovelace"
+          git config user.email "ada@example.com"
+          git commit -q --allow-empty -m "net: dsa: b53: add LED support"
+          git commit -q --allow-empty -m "iio: adc: ad7779: fix the gain table"
+          git tag v7.5
+
+      - uses: ./
+        id: track
+        with:
+          authors: ada@example.com
+          trees: local=/tmp/tree
+          filter: none
+          lore: "false"
+          output: smoke.json
+
+      - name: Check what it found
+        run: |
+          cat smoke.json
+          test "${{ steps.track.outputs.total }}" = "2"
+          test "${{ steps.track.outputs.changed }}" = "true"
