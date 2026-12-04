@@ -11,9 +11,11 @@ try {
     output: getInput("output", "patches.json"),
     cacheDir: getInput("cache-dir", ".cache/kernel-patch-tracker"),
     since: getInput("since", "3 years ago"),
+    treeSince: getInput("tree-since", "9 months ago"),
     filter: getInput("filter", "tree:0"),
     includeLore: getBoolean("lore", true),
     loreLimit: Number(getInput("lore-limit", "200")),
+    refresh: getBoolean("refresh", false),
     log: info,
   };
 
@@ -35,6 +37,7 @@ try {
   await setOutput("released", String(summary.released));
   await setOutput("queued", String(summary.queued));
   await setOutput("posted", String(summary.posted));
+  await setOutput("carried-forward", String(result.carriedForward ?? 0));
   await setOutput("summary", summary);
 } catch (error) {
   setFailed(error?.stack ?? String(error));

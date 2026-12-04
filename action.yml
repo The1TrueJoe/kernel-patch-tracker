@@ -24,9 +24,17 @@ inputs:
     required: false
     default: .cache/kernel-patch-tracker
   since:
-    description: How far back to scan each tree. Anything git's --since accepts.
+    description: How far back to scan mainline. Anything git's --since accepts.
     required: false
     default: 3 years ago
+  tree-since:
+    description: How far back to clone and scan every tree other than mainline. They only answer "is this queued right now", and a queued patch is months from merging, not years — so this is what keeps those clones small on hosts that ignore --filter.
+    required: false
+    default: 9 months ago
+  refresh:
+    description: Ignore what earlier runs already settled and scan everything again.
+    required: false
+    default: "false"
   filter:
     description: git partial-clone filter. tree:0 fetches the commit graph alone, which is what keeps mainline small enough for a hosted runner.
     required: false
@@ -53,6 +61,8 @@ outputs:
     description: Patches sitting in a subsystem tree.
   posted:
     description: Patches posted to a list and not yet applied anywhere.
+  carried-forward:
+    description: Patches taken as final from the previous run instead of being scanned for again.
   summary:
     description: The counts as a JSON object.
 

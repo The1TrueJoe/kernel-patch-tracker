@@ -9,7 +9,15 @@ import {
   treeRef,
 } from "./git.js";
 import { searchLore } from "./lore.js";
-import { commitKey, looseKey, normalizeSubject, STATUS_RANK, subsystemOf } from "./patch.js";
+import {
+  commitKey,
+  isTerminal,
+  looseKey,
+  normalizeSubject,
+  patchKey,
+  STATUS_RANK,
+  subsystemOf,
+} from "./patch.js";
 import { resolveTrees } from "./trees.js";
 
 /**
@@ -30,6 +38,42 @@ export function nextRelease(tag) {
 }
 
 /**
+ * The patches a previous run already settled, if that run is still comparable.
+ *
+ * Only terminal patches come forward. Anything still in flight is re-derived
+ * every run, because it can still move — a maintainer can drop a queued patch
+ * as easily as merge it, and carrying that forward would leave a row on the
+ * page that no tree agrees with any more.
+ */
+export function carryForward({ previous, authors, trees, refresh, log = () => {} }) {
+  if (refresh) {
+    log("carry-forward: disabled by refresh, scanning everything");
+    return [];
+  }
+  const prior = previous?.patches;
+  if (!Array.isArray(prior) || prior.length === 0) return [];
+
+  const sameAuthors =
+    Array.isArray(previous.authors) &&
+    previous.authors.length === authors.length &&
+    previous.authors.every((a) => authors.some((b) => b.toLowerCase() === String(a).toLowerCase()));
+
+  // A tree added since the last run may hold patches the last run never looked
+  // for, so its first appearance has to be a full scan.
+  const priorTrees = new Set((previous.trees ?? []).map((t) => t?.name));
+  const sameTrees = trees.every((tree) => priorTrees.has(tree.name));
+
+  if (!sameAuthors || !sameTrees) {
+    log("carry-forward: authors or trees changed since the last run, scanning everything");
+    return [];
+  }
+
+  const frozen = prior.filter((patch) => isTerminal(patch));
+  if (frozen.length) log(`carry-forward: ${frozen.length} released patch(es) taken as final`);
+  return frozen;
+}
+
+/**
  * Where every patch by `authors` currently stands, across `trees` and lore.
  *
  * A patch is reported at the furthest point it has reached, because that is the
@@ -41,9 +85,12 @@ export async function track({
   trees: treeSpecs = ["mainline", "linux-next"],
   cacheDir = ".cache/kernel-patch-tracker",
   since = "3 years ago",
+  treeSince = "9 months ago",
   filter = "tree:0",
   includeLore = true,
   loreLimit = 200,
+  previous = null,
+  refresh = false,
   log = () => {},
   fetchImpl = fetch,
 }) {
@@ -52,14 +99,31 @@ export async function track({
   const trees = resolveTrees(treeSpecs);
   if (!trees.length) throw new Error("At least one tree is required.");
 
+  /**
+   * Patches a previous run already resolved to a release.
+   *
+   * These are never looked for again. That is the whole reason the history
+   * window can stay short: without it, every run would have to scan back far
+   * enough to rediscover a patch released years ago, and the clone would have
+   * to be deep enough to contain it, for ever.
+   *
+   * The carried-forward set is only trusted when it was produced for the same
+   * authors and the same trees. A new author or a newly added tree could have
+   * patches the old run never looked for, so that case rescans from scratch.
+   */
+  const carried = carryForward({ previous, authors, trees, refresh, log });
+
   /** key -> patch record, built up as each tree is scanned. */
-  const patches = new Map();
+  const patches = new Map(carried.map((patch) => [patchKey(patch), patch]));
   const treeReports = [];
   const warnings = [];
 
   const upsert = (commit, treeName) => {
     const key = commitKey(commit);
     let patch = patches.get(key);
+    // A carried-forward patch is already in its final state; finding it again
+    // in some tree tells us nothing new, and must not demote it.
+    if (patch && isTerminal(patch)) return patch;
     if (!patch) {
       patch = {
         subject: commit.subject,
@@ -94,7 +158,19 @@ export async function track({
       // holds a commit, which is the one question mainline is here to answer.
       // Every other tree only has to say "this commit is present", so its
       // clone is cut off at the same date the scan stops at.
-      dir = await syncTree(tree, { cacheDir, filter, depthSince: tree.tags ? null : since });
+      // Two different windows, because the two kinds of tree answer two
+      // different questions. Mainline is asked "which release contains this",
+      // which needs real history, so it is cloned deep and filtered down to the
+      // commit graph. Every other tree is only ever asked "is this queued right
+      // now", and a patch sitting in a maintainer tree is months from merging,
+      // not years — so those are cut off at `treeSince`. That matters most on
+      // hosts that ignore `--filter`, where the window is the only thing
+      // keeping full file trees out of the clone.
+      dir = await syncTree(tree, {
+        cacheDir,
+        filter,
+        depthSince: tree.tags ? null : treeSince,
+      });
     } catch (error) {
       // One unreachable tree must not lose the other trees' results: a kernel.org
       // mirror being briefly down would otherwise blank the whole page.
@@ -117,7 +193,8 @@ export async function track({
     }
 
     const ref = await treeRef(dir, tree);
-    const commits = await commitsByAuthor(dir, ref, authors, { since });
+    const window = tree.tags ? since : treeSince;
+    const commits = await commitsByAuthor(dir, ref, authors, { since: window });
     log(`tree ${tree.name}: ${commits.length} commit(s) on ${ref}`);
 
     const newest = tree.tags ? await latestTag(dir) : null;
@@ -211,6 +288,8 @@ export async function track({
     generatedAt: new Date().toISOString(),
     authors,
     since,
+    treeSince,
+    carriedForward: carried.length,
     trees: treeReports,
     summary,
     warnings,

@@ -16,6 +16,8 @@ const { values } = parseArgs({
     out: { type: "string", short: "o", default: "patches.json" },
     "cache-dir": { type: "string", default: ".cache/kernel-patch-tracker" },
     since: { type: "string", default: "3 years ago" },
+    "tree-since": { type: "string", default: "9 months ago" },
+    refresh: { type: "boolean", default: false },
     filter: { type: "string", default: "tree:0" },
     "no-lore": { type: "boolean", default: false },
     quiet: { type: "boolean", short: "q", default: false },
@@ -31,7 +33,10 @@ if (values.help || !values.author?.length) {
       `  -t, --tree <name|url>  Tree to scan. Repeatable. Default: mainline, linux-next.\n` +
       `  -o, --out <path>       Where to write the JSON. Default: patches.json\n` +
       `      --cache-dir <dir>  Where the bare clones live. Default: .cache/kernel-patch-tracker\n` +
-      `      --since <date>     How far back to scan. Default: "3 years ago"\n` +
+      `      --since <date>     How far back to scan mainline. Default: "3 years ago"\n` +
+      `      --tree-since <date>  How far back to clone and scan every other tree.\n` +
+      `                         Default: "9 months ago"\n` +
+      `      --refresh          Ignore what earlier runs settled and scan everything.\n` +
       `      --filter <spec>    git partial-clone filter. Default: tree:0\n` +
       `      --no-lore          Skip the lore.kernel.org search for posted patches.\n` +
       `  -q, --quiet            Only print the summary.\n`
@@ -45,6 +50,8 @@ const { result, changed, output } = await run({
   output: values.out,
   cacheDir: values["cache-dir"],
   since: values.since,
+  treeSince: values["tree-since"],
+  refresh: values.refresh,
   filter: values.filter,
   includeLore: !values["no-lore"],
   log: values.quiet ? () => {} : (m) => process.stderr.write(`${m}\n`),

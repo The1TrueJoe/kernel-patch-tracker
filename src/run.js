@@ -17,10 +17,21 @@ const meaningful = (text) => {
 };
 
 export async function run(options, { trackImpl = track } = {}) {
-  const result = await trackImpl(options);
   const output = path.resolve(options.output);
-
   const previous = await readFile(output, "utf8").catch(() => null);
+
+  /* The file we are about to overwrite is also the only record of what earlier
+     runs already settled, so it is read as input before it is used as output.
+     It lives in the repository, which means `actions/checkout` has already put
+     it there — no separate cache is needed to remember what is done. */
+  let prior = null;
+  try {
+    prior = previous ? JSON.parse(previous) : null;
+  } catch {
+    prior = null;
+  }
+
+  const result = await trackImpl({ ...options, previous: prior });
   const changed = previous === null || meaningful(previous) !== meaningful(serialize(result));
 
   // An unchanged scan must leave the file alone, timestamp included: rewriting

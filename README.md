@@ -81,8 +81,10 @@ npx kernel-patch-tracker -a you@example.com -t mainline -t net-next -o patches.j
 | `trees` | `mainline`, `linux-next` | Trees to scan. A known name, or `name=https://url#ref`. |
 | `output` | `patches.json` | Where the JSON goes. |
 | `cache-dir` | `.cache/kernel-patch-tracker` | Where the bare clones live. |
-| `since` | `3 years ago` | How far back to scan. Anything `git --since` takes. |
+| `since` | `3 years ago` | How far back to scan **mainline**. |
+| `tree-since` | `9 months ago` | How far back to clone and scan **every other tree**. |
 | `filter` | `tree:0` | Partial-clone filter. |
+| `refresh` | `false` | Ignore what earlier runs settled and scan everything again. |
 | `lore` | `true` | Also search lore.kernel.org for posted-but-unapplied patches. |
 | `lore-limit` | `200` | Most lore messages to read per author. |
 
@@ -123,24 +125,48 @@ mainline turns a cheap scheduled job into one no hosted runner will finish.
 
 ## Costs and limits
 
-- The first run clones every tree, and that is the whole cost of the job. Cache
-  `cache-dir`, or you pay for all of it every run.
-- **`mainline` defaults to `github.com/torvalds/linux.git`, not git.kernel.org,
-  and that is deliberate.** git.kernel.org does not advertise the `filter` fetch
-  capability, so `--filter=tree:0` against it is ignored without a word and you
-  get all five gigabytes — on a hosted runner that is most of the disk and more
-  than the whole Actions cache allowance. It is the same tree. If you repoint
-  `mainline` at a host that does not support partial clone, the run warns you
-  rather than quietly filling the disk.
-- Mainline is cloned deep on purpose: `git tag --contains` needs real history to
-  say which release holds a commit, so it cannot be shallow. Every other tree is
-  cut off at `since` instead, which git.kernel.org does support, so those stay
-  small wherever they are hosted.
+The first run is the expensive one. Every run after it is small, and that is by
+design rather than by luck.
+
+**History is scanned once.** A patch in a tagged release is finished: the tag
+that contains it cannot stop containing it, and no later release un-ships it. So
+once a patch is resolved to a release, the answer is written down and never
+looked for again. The record is the output file itself — it lives in your
+repository, so `actions/checkout` has already put it there and no extra cache is
+involved. Patches still in flight are re-derived every run, because a maintainer
+can drop a queued patch as easily as merge it.
+
+That is what lets the windows stay short. Without it, every run would have to
+reach back far enough to rediscover a patch released years ago, and the clone
+would have to be deep enough to contain it, for ever.
+
+**The two windows do different jobs.** Mainline is asked *which release contains
+this*, which needs real history, so it is cloned deep and filtered down to the
+commit graph alone. Every other tree is only ever asked *is this queued right
+now* — and a patch sitting in a maintainer's tree is months from merging, not
+years — so those are cut off at `tree-since`.
+
+**`mainline` defaults to `github.com/torvalds/linux.git`, not git.kernel.org.**
+git.kernel.org does not advertise the `filter` fetch capability, so
+`--filter=tree:0` against it is ignored without a word and you get all five
+gigabytes. It is the same tree. If you repoint `mainline` at a host that does not
+support partial clone, the run warns you rather than quietly filling the disk.
+
+That capability gap is also why `tree-since` matters so much. kernel.org *does*
+support `shallow`, so the window is the only thing keeping complete file trees
+for every commit out of those clones. Widening `tree-since` to a few years takes
+each one from a couple of hundred megabytes to the better part of a gigabyte.
+
+**Other limits.**
+
 - `released` means a non-rc tag contains the commit. A patch in `v7.5-rc3` is
   reported as `mainline` with `predictedRelease: "v7.5"`, because it has not
   shipped yet.
 - Between merge windows the next release number is a guess from the last tag, and
   is reported as `predictedRelease`, never as `release`.
+- Adding an author or a tree discards what earlier runs settled and scans
+  everything again, because the new one may have patches no earlier run looked
+  for. Removing a tree does not.
 - Two genuinely different patches of yours with the same subject *and* the same
   author date would merge into one row. In practice author dates differ.
 - lore's Atom output is parsed without an XML dependency. If lore changes shape

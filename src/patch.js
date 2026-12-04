@@ -62,3 +62,27 @@ export const looseKey = (entry) =>
 
 /** Highest wins. A patch is reported at the furthest point it has reached. */
 export const STATUS_RANK = { posted: 0, queued: 1, mainline: 2, released: 3 };
+
+/**
+ * The key for a patch read back out of a previous run's JSON.
+ *
+ * Same identity as `commitKey`, reached from the stored shape rather than from
+ * a commit, so a carried-forward patch and a freshly scanned one collide the
+ * way they should.
+ */
+export const patchKey = (patch) =>
+  commitKey({
+    authorEmail: patch?.author?.email,
+    subject: patch?.subject,
+    authorDate: patch?.authorDate,
+  });
+
+/**
+ * Is this patch's status final?
+ *
+ * A patch in a tagged release is done: the tag that contains it cannot stop
+ * containing it, and no later release un-ships it. That is what makes it safe
+ * to record the answer once and never look for it again — which in turn is what
+ * lets the history window shrink instead of growing without bound.
+ */
+export const isTerminal = (patch) => patch?.status === "released" && Boolean(patch?.release);
