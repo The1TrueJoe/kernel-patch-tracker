@@ -11,40 +11,82 @@ export const KNOWN_TREES = {
    *
    * git.kernel.org does not advertise the `filter` fetch capability, so a
    * partial clone against it is silently ignored and you get all five
-   * gigabytes of mainline — on a hosted runner that is most of the disk and
-   * more than the whole Actions cache allowance. Mainline is the one tree that
-   * cannot be shallow either, because `git tag --contains` needs real history,
-   * so a host that honours `--filter` is the only way it fits. github.com
-   * does; this is the same tree.
+   * gigabytes of mainline. Mainline is the one tree that cannot be shallow
+   * either, because `git tag --contains` needs real history, so a host that
+   * honours `--filter` is the only way it fits. github.com does; this is the
+   * same tree.
    */
-  mainline: {
-    url: "https://github.com/torvalds/linux.git",
-    tags: true,
-  },
+  mainline: { url: "https://github.com/torvalds/linux.git", refs: ["master"], tags: true },
+
   "linux-next": {
     url: "https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git",
-    ref: "master",
+    refs: ["master"],
   },
-  net: { url: "https://git.kernel.org/pub/scm/linux/kernel/git/netdev/net.git" },
-  "net-next": { url: "https://git.kernel.org/pub/scm/linux/kernel/git/netdev/net-next.git" },
-  "iwl-next": { url: "https://git.kernel.org/pub/scm/linux/kernel/git/tnguy/next-queue.git" },
-  iio: { url: "https://git.kernel.org/pub/scm/linux/kernel/git/jic23/iio.git" },
-  asoc: { url: "https://git.kernel.org/pub/scm/linux/kernel/git/broonie/sound.git" },
-  sound: { url: "https://git.kernel.org/pub/scm/linux/kernel/git/broonie/sound.git" },
-  "drm-misc": { url: "https://gitlab.freedesktop.org/drm/misc/kernel.git" },
-  drm: { url: "https://gitlab.freedesktop.org/drm/kernel.git" },
-  "char-misc": { url: "https://git.kernel.org/pub/scm/linux/kernel/git/gregkh/char-misc.git" },
-  usb: { url: "https://git.kernel.org/pub/scm/linux/kernel/git/gregkh/usb.git" },
-  staging: { url: "https://git.kernel.org/pub/scm/linux/kernel/git/gregkh/staging.git" },
-  tty: { url: "https://git.kernel.org/pub/scm/linux/kernel/git/gregkh/tty.git" },
-  pci: { url: "https://git.kernel.org/pub/scm/linux/kernel/git/pci/pci.git" },
-  mmc: { url: "https://git.kernel.org/pub/scm/linux/kernel/git/ulfh/mmc.git" },
-  spi: { url: "https://git.kernel.org/pub/scm/linux/kernel/git/broonie/spi.git" },
-  regulator: { url: "https://git.kernel.org/pub/scm/linux/kernel/git/broonie/regulator.git" },
-  hwmon: { url: "https://git.kernel.org/pub/scm/linux/kernel/git/groeck/linux-staging.git" },
-  soc: { url: "https://git.kernel.org/pub/scm/linux/kernel/git/soc/soc.git" },
-  arm64: { url: "https://git.kernel.org/pub/scm/linux/kernel/git/arm64/linux.git" },
-  media: { url: "https://git.kernel.org/pub/scm/linux/kernel/git/media/media-committers.git" },
+
+  /*
+   * Every entry below names the branches the maintainer actually applies to.
+   *
+   * This is not a detail. A maintainer tree's HEAD is often a stale `main`,
+   * while the work sits on `usb-next`, `togreg` or `for-next` — so scanning the
+   * default branch finds nothing and reports applied patches as still waiting
+   * on review. Where a subsystem stages work twice, the staging branch is
+   * listed first, because that is where a patch appears soonest.
+   */
+  net: { url: "https://git.kernel.org/pub/scm/linux/kernel/git/netdev/net.git", refs: ["main"] },
+  "net-next": {
+    url: "https://git.kernel.org/pub/scm/linux/kernel/git/netdev/net-next.git",
+    refs: ["main"],
+  },
+  "iwl-next": {
+    url: "https://git.kernel.org/pub/scm/linux/kernel/git/tnguy/next-queue.git",
+    refs: ["main"],
+  },
+  iio: {
+    url: "https://git.kernel.org/pub/scm/linux/kernel/git/jic23/iio.git",
+    refs: ["testing", "togreg", "fixes-togreg"],
+  },
+  asoc: {
+    url: "https://git.kernel.org/pub/scm/linux/kernel/git/broonie/sound.git",
+    refs: ["for-next"],
+  },
+  sound: {
+    url: "https://git.kernel.org/pub/scm/linux/kernel/git/broonie/sound.git",
+    refs: ["for-next"],
+  },
+  spi: { url: "https://git.kernel.org/pub/scm/linux/kernel/git/broonie/spi.git", refs: ["for-next"] },
+  regulator: {
+    url: "https://git.kernel.org/pub/scm/linux/kernel/git/broonie/regulator.git",
+    refs: ["for-next"],
+  },
+  usb: {
+    url: "https://git.kernel.org/pub/scm/linux/kernel/git/gregkh/usb.git",
+    refs: ["usb-testing", "usb-next"],
+  },
+  "char-misc": {
+    url: "https://git.kernel.org/pub/scm/linux/kernel/git/gregkh/char-misc.git",
+    refs: ["char-misc-testing", "char-misc-next"],
+  },
+  staging: {
+    url: "https://git.kernel.org/pub/scm/linux/kernel/git/gregkh/staging.git",
+    refs: ["staging-testing", "staging-next"],
+  },
+  tty: {
+    url: "https://git.kernel.org/pub/scm/linux/kernel/git/gregkh/tty.git",
+    refs: ["tty-testing", "tty-next"],
+  },
+  "drm-misc": { url: "https://gitlab.freedesktop.org/drm/misc/kernel.git", refs: ["drm-misc-next"] },
+  drm: { url: "https://gitlab.freedesktop.org/drm/kernel.git", refs: ["drm-next"] },
+  pci: { url: "https://git.kernel.org/pub/scm/linux/kernel/git/pci/pci.git", refs: ["next"] },
+  mmc: { url: "https://git.kernel.org/pub/scm/linux/kernel/git/ulfh/mmc.git", refs: ["next"] },
+  soc: { url: "https://git.kernel.org/pub/scm/linux/kernel/git/soc/soc.git", refs: ["for-next"] },
+  arm64: {
+    url: "https://git.kernel.org/pub/scm/linux/kernel/git/arm64/linux.git",
+    refs: ["for-next/core"],
+  },
+  media: {
+    url: "https://git.kernel.org/pub/scm/linux/kernel/git/media/media-committers.git",
+    refs: ["master"],
+  },
 };
 
 /**
@@ -81,7 +123,7 @@ export function resolveTree(entry) {
     return {
       name: resolved,
       url: known.url,
-      ref: ref ?? known.ref ?? null,
+      refs: ref ? [ref] : (known.refs ?? []),
       // The name decides, not the URL: someone pointing "mainline" at a mirror
       // still means the tree whose tags are kernel releases.
       tags: resolved === "mainline" ? true : !!known.tags,
@@ -100,7 +142,7 @@ export function resolveTree(entry) {
   // Only the tree called "mainline" carries kernel release tags. Everywhere
   // else a vX.Y tag is a snapshot, and reading it as a release would announce
   // a patch as shipped months before it was.
-  return { name: resolved, url: target, ref, tags: resolved === "mainline" };
+  return { name: resolved, url: target, refs: ref ? [ref] : [], tags: resolved === "mainline" };
 }
 
 export function resolveTrees(entries) {

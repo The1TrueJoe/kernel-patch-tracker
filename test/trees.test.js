@@ -11,7 +11,12 @@ test("a known name resolves, and only mainline carries release tags", () => {
 
 test("name=url, with an optional ref", () => {
   const tree = resolveTree("mine=https://example.com/linux.git#for-next");
-  assert.deepEqual(tree, { name: "mine", url: "https://example.com/linux.git", ref: "for-next", tags: false });
+  assert.deepEqual(tree, {
+    name: "mine",
+    url: "https://example.com/linux.git",
+    refs: ["for-next"],
+    tags: false,
+  });
 });
 
 test("a bare URL takes its name from the last path element", () => {
@@ -36,4 +41,18 @@ test("the tree called mainline carries release tags, whatever its URL", () => {
   assert.equal(resolveTree("https://example.com/scm/mainline.git").tags, true);
   assert.equal(resolveTree("vendor=https://example.com/vendor/linux.git").tags, false);
   assert.equal(resolveTree("linux-next").tags, false);
+});
+
+/* A maintainer tree's HEAD is often a stale default branch while the work sits
+   on a named one, so scanning the default would report applied patches as still
+   awaiting review. Staging branches come first, being where work lands soonest. */
+test("maintainer trees name the branches work is actually applied to", () => {
+  assert.deepEqual(resolveTree("usb").refs, ["usb-testing", "usb-next"]);
+  assert.deepEqual(resolveTree("iio").refs, ["testing", "togreg", "fixes-togreg"]);
+  assert.deepEqual(resolveTree("asoc").refs, ["for-next"]);
+  assert.deepEqual(resolveTree("mainline").refs, ["master"]);
+});
+
+test("an explicit #ref overrides the known branches", () => {
+  assert.deepEqual(resolveTree("usb#usb-linus").refs, ["usb-linus"]);
 });

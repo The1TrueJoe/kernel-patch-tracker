@@ -6,7 +6,7 @@ import {
   releaseContaining,
   revParse,
   syncTree,
-  treeRef,
+  treeRefs,
 } from "./git.js";
 import { searchLore } from "./lore.js";
 import {
@@ -91,6 +91,7 @@ export async function track({
   loreLimit = 200,
   previous = null,
   refresh = false,
+  allowPartial = false,
   log = () => {},
   fetchImpl = fetch,
 }) {
@@ -196,10 +197,21 @@ export async function track({
       log(`WARN ${message}`);
     }
 
-    const ref = await treeRef(dir, tree);
+    const refs = await treeRefs(dir, tree);
     const window = tree.tags ? since : treeSince;
-    const commits = await commitsByAuthor(dir, ref, authors, { since: window });
-    log(`tree ${tree.name}: ${commits.length} commit(s) on ${ref}`);
+
+    /* A subsystem tree often stages the same work twice, so the same patch can
+       appear on more than one of its branches. They are read as one set. */
+    const seen = new Set();
+    const commits = [];
+    for (const ref of refs) {
+      for (const commit of await commitsByAuthor(dir, ref, authors, { since: window })) {
+        if (seen.has(commit.sha)) continue;
+        seen.add(commit.sha);
+        commits.push(commit);
+      }
+    }
+    log(`tree ${tree.name}: ${commits.length} commit(s) on ${refs.join(", ")}`);
 
     const newest = tree.tags ? await latestTag(dir) : null;
 
@@ -227,9 +239,9 @@ export async function track({
       name: tree.name,
       url: tree.url,
       ok: true,
-      ref,
-      head: await revParse(dir, ref),
-      describe: await describeHead(dir, ref),
+      refs,
+      head: await revParse(dir, refs[0]),
+      describe: await describeHead(dir, refs[0]),
       commits: commits.length,
     });
   }
@@ -277,6 +289,26 @@ export async function track({
         bySubject.set(key, patch);
       }
     }
+  }
+
+  /*
+   * A tree that could not be read is a hard failure, not a warning.
+   *
+   * Status is derived from absence: a patch found in no tree is reported as
+   * `posted`. So an unreadable tree does not leave a gap, it silently demotes
+   * every patch that tree was holding, and the page then states as fact that
+   * work a maintainer already applied is still waiting for review. Stale but
+   * correct beats fresh and wrong, and the previous run's file is right there,
+   * so the run stops and leaves it alone.
+   */
+  const unreadable = treeReports.filter((tree) => tree.ok === false).map((tree) => tree.name);
+  if (unreadable.length && !allowPartial) {
+    throw new Error(
+      `Could not read ${unreadable.join(", ")}, so every patch in ${
+        unreadable.length === 1 ? "that tree" : "those trees"
+      } would be reported as merely posted. Refusing to publish a downgraded result. ` +
+        `Set allow-partial to accept it anyway. Warnings: ${warnings.join(" | ")}`
+    );
   }
 
   const all = [...patches.values()].sort((a, b) => {

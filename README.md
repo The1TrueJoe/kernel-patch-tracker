@@ -85,6 +85,7 @@ npx kernel-patch-tracker -a you@example.com -t mainline -t net-next -o patches.j
 | `tree-since` | `9 months ago` | How far back to clone and scan **every other tree**. |
 | `filter` | `tree:0` | Partial-clone filter. |
 | `refresh` | `false` | Ignore what earlier runs settled and scan everything again. |
+| `allow-partial` | `false` | Write a result even when a tree could not be read. |
 | `lore` | `true` | Also search lore.kernel.org for posted-but-unapplied patches. |
 | `lore-limit` | `200` | Most lore messages to read per author. |
 
@@ -187,9 +188,16 @@ answer than none when linux-next already carries the same work.
   author date would merge into one row. In practice author dates differ.
 - lore's Atom output is parsed without an XML dependency. If lore changes shape
   the `posted` rows disappear and everything from git still works.
-- A tree that cannot be reached produces a warning and is reported as
-  `"ok": false`; the other trees still report. A kernel.org mirror being briefly
-  down does not blank your page.
+- **A tree that cannot be read stops the run.** Status is derived from absence:
+  a patch found in no tree is reported as `posted`. So an unreadable tree does
+  not leave a gap, it silently demotes every patch that tree was holding, and
+  the page then states as fact that work a maintainer already applied is still
+  awaiting review. The run fails instead and leaves the previous file alone,
+  because stale but correct beats fresh and wrong. `allow-partial` overrides it.
+- Be kind to git.kernel.org. Repeatedly cloning several multi-gigabyte trees
+  from it will get you rate limited, and the symptom is connections refused at
+  `git.kernel.org` while `www.kernel.org` still answers. Cache `cache-dir`, keep
+  the tree list short, and do not loop the tool while testing.
 
 ## Licence
 

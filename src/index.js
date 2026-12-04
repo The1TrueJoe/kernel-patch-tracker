@@ -16,6 +16,7 @@ try {
     includeLore: getBoolean("lore", true),
     loreLimit: Number(getInput("lore-limit", "200")),
     refresh: getBoolean("refresh", false),
+    allowPartial: getBoolean("allow-partial", false),
     log: info,
   };
 

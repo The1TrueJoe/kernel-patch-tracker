@@ -18,6 +18,7 @@ const { values } = parseArgs({
     since: { type: "string", default: "3 years ago" },
     "tree-since": { type: "string", default: "9 months ago" },
     refresh: { type: "boolean", default: false },
+    "allow-partial": { type: "boolean", default: false },
     filter: { type: "string", default: "tree:0" },
     "no-lore": { type: "boolean", default: false },
     quiet: { type: "boolean", short: "q", default: false },
@@ -37,6 +38,7 @@ if (values.help || !values.author?.length) {
       `      --tree-since <date>  How far back to clone and scan every other tree.\n` +
       `                         Default: "9 months ago"\n` +
       `      --refresh          Ignore what earlier runs settled and scan everything.\n` +
+      `      --allow-partial    Write a result even if a tree could not be read.\n` +
       `      --filter <spec>    git partial-clone filter. Default: tree:0\n` +
       `      --no-lore          Skip the lore.kernel.org search for posted patches.\n` +
       `  -q, --quiet            Only print the summary.\n`
@@ -52,6 +54,7 @@ const { result, changed, output } = await run({
   since: values.since,
   treeSince: values["tree-since"],
   refresh: values.refresh,
+  allowPartial: values["allow-partial"],
   filter: values.filter,
   includeLore: !values["no-lore"],
   log: values.quiet ? () => {} : (m) => process.stderr.write(`${m}\n`),

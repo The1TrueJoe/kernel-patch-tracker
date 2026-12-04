@@ -46,46 +46,43 @@ export async function syncTree(tree, { cacheDir, filter = "tree:0", depthSince =
   const dir = path.join(cacheDir, `${tree.name}.git`);
   await mkdir(cacheDir, { recursive: true });
 
+  const refs = tree.refs?.length ? tree.refs : [null];
   const fresh = !(await exists(path.join(dir, "HEAD")));
+
   if (!fresh) {
-    /*
-     * Only the branch that is actually read, never `refs/heads/*`.
-     *
-     * A shallow clone is shallow on the branch it was cloned for and nothing
-     * else, so fetching every branch pulls their full history and quietly
-     * undoes the window — a 500 MB cache became 3 GB that way, while still
-     * reporting itself as shallow. The window is re-stated on each fetch for
-     * the same reason.
-     */
-    const branch = tree.ref ?? (await defaultBranch(dir));
-    const args = ["fetch", "--quiet", "--prune", tree.tags ? "--tags" : "--no-tags"];
-    if (depthSince && (await exists(path.join(dir, "shallow")))) {
-      args.push(`--shallow-since=${depthSince}`);
+    for (const ref of refs) {
+      const branch = ref ?? (await defaultBranch(dir));
+      const args = ["fetch", "--quiet", "--prune", tree.tags ? "--tags" : "--no-tags"];
+      if (depthSince && (await exists(path.join(dir, "shallow")))) {
+        args.push(`--shallow-since=${depthSince}`);
+      }
+      args.push("origin", `+refs/heads/${branch}:refs/heads/${branch}`);
+      try {
+        await git(args, { cwd: dir });
+      } catch (error) {
+        log(`WARN tree ${tree.name}: could not update ${branch} (${firstLine(error)})`);
+      }
     }
-    args.push("origin", `+refs/heads/${branch}:refs/heads/${branch}`);
-    await git(args, { cwd: dir });
     return dir;
   }
 
   /**
-   * Cloning is attempted narrow first, then widened.
+   * Clone one branch, then add the rest.
    *
-   * `--shallow-since` is not universally answerable: some servers fail it
-   * outright with "error processing shallow info", and a tree that cannot be
-   * cloned is a tree whose patches silently drop to `posted`, which is a wrong
-   * answer rather than a missing one. So a failed narrow clone falls back to a
-   * wider one and says so, rather than losing the tree.
+   * `--single-branch` is not an optimisation here, it is what makes a bounded
+   * clone possible at all. Several kernel.org trees fail `--shallow-since`
+   * outright with "error processing shallow info" when the server has to work
+   * out a shallow boundary across every branch at once; restricted to one
+   * branch, the same request succeeds. jic23/iio is one of them, and it is a
+   * tree whose patches would otherwise be reported as still awaiting review
+   * after the maintainer had already applied them.
    */
+  const primary = refs[0];
   const attempts = [];
   if (depthSince) {
     attempts.push({ args: [`--shallow-since=${depthSince}`], note: `since ${depthSince}` });
     attempts.push({ args: ["--depth=25000"], note: "the last 25000 commits" });
   }
-  // A full clone is deliberately NOT in this list for a tree that cannot be
-  // filtered. Falling back to one turned a 500 MB tree into 3.5 GB, which is a
-  // worse outcome than saying the tree could not be read: the run would blow
-  // the runner's disk and the cache budget to answer a question linux-next has
-  // already answered.
   if (!depthSince) attempts.push({ args: [], note: "full history" });
 
   let lastError;
@@ -93,11 +90,23 @@ export async function syncTree(tree, { cacheDir, filter = "tree:0", depthSince =
     const args = ["clone", "--bare", "--quiet"];
     if (filter && filter !== "none") args.push(`--filter=${filter}`);
     if (!tree.tags) args.push("--no-tags");
-    args.push(...attempt.args);
-    args.push(tree.url, dir);
+    if (primary) args.push("--single-branch", "--branch", primary);
+    args.push(...attempt.args, tree.url, dir);
 
     try {
       await git(args);
+      // The remaining branches are added to the clone that already exists, so
+      // a tree that stages work twice is read from both.
+      for (const ref of refs.slice(1)) {
+        const fetchArgs = ["fetch", "--quiet", "--no-tags"];
+        if (depthSince) fetchArgs.push(`--shallow-since=${depthSince}`);
+        fetchArgs.push("origin", `+refs/heads/${ref}:refs/heads/${ref}`);
+        try {
+          await git(fetchArgs, { cwd: dir });
+        } catch (error) {
+          log(`WARN tree ${tree.name}: could not add ${ref} (${firstLine(error)})`);
+        }
+      }
       return dir;
     } catch (error) {
       lastError = error;
@@ -112,21 +121,8 @@ export async function syncTree(tree, { cacheDir, filter = "tree:0", depthSince =
 
   throw new Error(
     `tree ${tree.name}: every bounded clone was refused by the server ` +
-      `(${firstLine(lastError)}). Its patches will be reported from whatever other ` +
-      `tree or from lore sees them. linux-next carries this tree's work within a day, ` +
-      `so naming it separately is usually unnecessary.`
+      `(${firstLine(lastError)}).`
   );
-}
-
-/** The branch a bare clone's HEAD points at. */
-async function defaultBranch(dir) {
-  try {
-    const head = (await git(["symbolic-ref", "--short", "HEAD"], { cwd: dir })).trim();
-    if (head) return head;
-  } catch {
-    /* fall through */
-  }
-  return "master";
 }
 
 /** git puts the useful part of a failure on one of the last few stderr lines. */
@@ -136,24 +132,19 @@ function firstLine(error) {
   return (fatal ?? text.split("\n")[0] ?? "").trim();
 }
 
-/** The ref a tree's commits are read from — its configured branch, else HEAD. */
-export async function treeRef(dir, tree) {
-  if (tree.ref) return tree.ref;
-  try {
-    const head = (await git(["symbolic-ref", "--quiet", "HEAD"], { cwd: dir })).trim();
-    if (head) return head;
-  } catch {
-    /* A bare mirror can have a detached HEAD; fall through. */
-  }
-  for (const candidate of ["master", "main", "next"]) {
+/** Every ref of this tree that exists in the clone, as local branch names. */
+export async function treeRefs(dir, tree) {
+  const wanted = tree.refs?.length ? tree.refs : [await defaultBranch(dir)];
+  const present = [];
+  for (const ref of wanted) {
     try {
-      await git(["rev-parse", "--verify", "--quiet", `refs/heads/${candidate}`], { cwd: dir });
-      return candidate;
+      await git(["rev-parse", "--verify", "--quiet", `refs/heads/${ref}`], { cwd: dir });
+      present.push(ref);
     } catch {
-      /* try the next one */
+      /* A branch the maintainer has retired is not an error. */
     }
   }
-  return "HEAD";
+  return present.length ? present : ["HEAD"];
 }
 
 const FIELDS = ["%H", "%an", "%ae", "%aI", "%cI", "%s"];

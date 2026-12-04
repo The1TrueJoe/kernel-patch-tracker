@@ -35,6 +35,10 @@ inputs:
     description: Ignore what earlier runs already settled and scan everything again.
     required: false
     default: "false"
+  allow-partial:
+    description: Write a result even when a configured tree could not be read. Off by default, because an unreadable tree silently demotes its patches to "posted" rather than leaving a gap.
+    required: false
+    default: "false"
   filter:
     description: git partial-clone filter. tree:0 fetches the commit graph alone, which is what keeps mainline small enough for a hosted runner.
     required: false
