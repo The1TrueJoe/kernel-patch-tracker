@@ -170,6 +170,10 @@ export async function track({
         cacheDir,
         filter,
         depthSince: tree.tags ? null : treeSince,
+        log: (message) => {
+          warnings.push(message.replace(/^WARN /, ""));
+          log(message);
+        },
       });
     } catch (error) {
       // One unreachable tree must not lose the other trees' results: a kernel.org

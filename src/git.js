@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, access } from "node:fs/promises";
+import { mkdir, access, rm } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
@@ -42,27 +42,98 @@ const exists = (p) =>
  * between a few hundred megabytes and several gigabytes for mainline, which
  * decides whether this is runnable on a hosted runner at all.
  */
-export async function syncTree(tree, { cacheDir, filter = "tree:0", depthSince = null }) {
+export async function syncTree(tree, { cacheDir, filter = "tree:0", depthSince = null, log = () => {} }) {
   const dir = path.join(cacheDir, `${tree.name}.git`);
   await mkdir(cacheDir, { recursive: true });
 
   const fresh = !(await exists(path.join(dir, "HEAD")));
-  if (fresh) {
+  if (!fresh) {
+    /*
+     * Only the branch that is actually read, never `refs/heads/*`.
+     *
+     * A shallow clone is shallow on the branch it was cloned for and nothing
+     * else, so fetching every branch pulls their full history and quietly
+     * undoes the window — a 500 MB cache became 3 GB that way, while still
+     * reporting itself as shallow. The window is re-stated on each fetch for
+     * the same reason.
+     */
+    const branch = tree.ref ?? (await defaultBranch(dir));
+    const args = ["fetch", "--quiet", "--prune", tree.tags ? "--tags" : "--no-tags"];
+    if (depthSince && (await exists(path.join(dir, "shallow")))) {
+      args.push(`--shallow-since=${depthSince}`);
+    }
+    args.push("origin", `+refs/heads/${branch}:refs/heads/${branch}`);
+    await git(args, { cwd: dir });
+    return dir;
+  }
+
+  /**
+   * Cloning is attempted narrow first, then widened.
+   *
+   * `--shallow-since` is not universally answerable: some servers fail it
+   * outright with "error processing shallow info", and a tree that cannot be
+   * cloned is a tree whose patches silently drop to `posted`, which is a wrong
+   * answer rather than a missing one. So a failed narrow clone falls back to a
+   * wider one and says so, rather than losing the tree.
+   */
+  const attempts = [];
+  if (depthSince) {
+    attempts.push({ args: [`--shallow-since=${depthSince}`], note: `since ${depthSince}` });
+    attempts.push({ args: ["--depth=25000"], note: "the last 25000 commits" });
+  }
+  // A full clone is deliberately NOT in this list for a tree that cannot be
+  // filtered. Falling back to one turned a 500 MB tree into 3.5 GB, which is a
+  // worse outcome than saying the tree could not be read: the run would blow
+  // the runner's disk and the cache budget to answer a question linux-next has
+  // already answered.
+  if (!depthSince) attempts.push({ args: [], note: "full history" });
+
+  let lastError;
+  for (const attempt of attempts) {
     const args = ["clone", "--bare", "--quiet"];
     if (filter && filter !== "none") args.push(`--filter=${filter}`);
     if (!tree.tags) args.push("--no-tags");
-    if (depthSince) args.push(`--shallow-since=${depthSince}`);
+    args.push(...attempt.args);
     args.push(tree.url, dir);
-    await git(args);
-  } else {
-    const refspec = tree.ref
-      ? `+refs/heads/${tree.ref}:refs/heads/${tree.ref}`
-      : "+refs/heads/*:refs/heads/*";
-    const args = ["fetch", "--quiet", "--prune", tree.tags ? "--tags" : "--no-tags", "origin", refspec];
-    await git(args, { cwd: dir });
+
+    try {
+      await git(args);
+      return dir;
+    } catch (error) {
+      lastError = error;
+      await rm(dir, { recursive: true, force: true });
+      const next = attempts[attempts.indexOf(attempt) + 1];
+      log(
+        `WARN tree ${tree.name}: could not clone ${attempt.note} (${firstLine(error)})` +
+          (next ? `; trying ${next.note}` : "")
+      );
+    }
   }
 
-  return dir;
+  throw new Error(
+    `tree ${tree.name}: every bounded clone was refused by the server ` +
+      `(${firstLine(lastError)}). Its patches will be reported from whatever other ` +
+      `tree or from lore sees them. linux-next carries this tree's work within a day, ` +
+      `so naming it separately is usually unnecessary.`
+  );
+}
+
+/** The branch a bare clone's HEAD points at. */
+async function defaultBranch(dir) {
+  try {
+    const head = (await git(["symbolic-ref", "--short", "HEAD"], { cwd: dir })).trim();
+    if (head) return head;
+  } catch {
+    /* fall through */
+  }
+  return "master";
+}
+
+/** git puts the useful part of a failure on one of the last few stderr lines. */
+function firstLine(error) {
+  const text = String(error?.stderr ?? error?.message ?? error);
+  const fatal = text.split("\n").find((line) => line.startsWith("fatal:"));
+  return (fatal ?? text.split("\n")[0] ?? "").trim();
 }
 
 /** The ref a tree's commits are read from — its configured branch, else HEAD. */

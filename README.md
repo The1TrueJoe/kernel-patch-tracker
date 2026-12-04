@@ -97,9 +97,16 @@ Release tags follow the **name** `mainline`, not a URL — point `mainline=` at 
 mirror and its tags are still read as kernel releases, while a `vX.Y` tag on any
 other tree is treated as a snapshot and ignored.
 
-You do not have to name your subsystem tree. `linux-next` merges around 200 of
-them every day, so a patch applied anywhere shows up there within a day as
-`queued`. Naming the tree directly just makes the status say *which* tree.
+**You almost certainly want just `mainline` and `linux-next`, which is the
+default.** linux-next is rebuilt daily out of around 200 subsystem trees, so a
+patch applied to any of them appears there within a day. Naming the subsystem
+tree as well only changes the reported label from `linux-next` to `iwl-next`.
+
+Measured on a real contributor's trees: linux-next found all 16 queued patches;
+`net-next`, `iwl-next`, `net`, `asoc`, `iio` and `drm-misc` between them found
+none that linux-next had missed. Each of those costs around 500 MB of clone, and
+two of them could not be bounded at all (see below). Name one only when the label
+matters more to you than the gigabytes.
 
 ## Outputs
 
@@ -152,10 +159,19 @@ git.kernel.org does not advertise the `filter` fetch capability, so
 gigabytes. It is the same tree. If you repoint `mainline` at a host that does not
 support partial clone, the run warns you rather than quietly filling the disk.
 
-That capability gap is also why `tree-since` matters so much. kernel.org *does*
-support `shallow`, so the window is the only thing keeping complete file trees
-for every commit out of those clones. Widening `tree-since` to a few years takes
-each one from a couple of hundred megabytes to the better part of a gigabyte.
+That capability gap also sets a floor. kernel.org *does* support `shallow`, so
+`tree-since` is the only lever on those clones — but a clone that cannot be
+filtered must still contain one complete snapshot of the kernel source, which is
+around 500 MB packed on its own. The window strips historical deltas on top of
+that and nothing more: linux-next goes from 962 MB at three years to 551 MB at
+nine months, and no further. **Do not expect a short window to make a
+non-filterable kernel tree small.** The only thing that does is not cloning it.
+
+Some servers also refuse `--shallow-since` outright, failing with `error
+processing shallow info`. A bounded clone is retried by depth and then, if that
+is refused too, the tree is reported as unreadable rather than cloned in full —
+falling back to full history turned one 500 MB tree into 3.5 GB, which is a worse
+answer than none when linux-next already carries the same work.
 
 **Other limits.**
 
