@@ -9,7 +9,7 @@
   "files": ["src", "action.yml", "README.md", "LICENSE"],
   "engines": { "node": ">=20" },
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test test/*.test.js",
     "start": "node src/cli.js"
   },
   "keywords": ["linux", "kernel", "patches", "lore", "github-action", "upstream"],
