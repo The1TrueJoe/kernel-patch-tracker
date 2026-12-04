@@ -6,11 +6,35 @@ import { track } from "./track.js";
 /** Stable JSON, so an unchanged scan produces an unchanged file and no commit. */
 const serialize = (result) => `${JSON.stringify(result, null, 2)}\n`;
 
-/** Everything but the timestamp — what decides whether anything really moved. */
+/**
+ * The findings, with the provenance stripped out.
+ *
+ * This is what decides whether a run commits, so it must contain everything
+ * that is a result and nothing that merely records how the result was reached.
+ * The timestamp is the obvious one. The less obvious one is each tree's head
+ * commit: linux-next is rebuilt daily, so its head is different every single
+ * morning whether or not any patch moved — leaving it in meant a commit and a
+ * site rebuild every day to record that somebody else had pushed something.
+ *
+ * A tree's name and whether it could be read are kept, because a tree going
+ * unreadable changes what the page can claim and is worth committing.
+ */
+export const findings = (value) => {
+  const data = typeof value === "string" ? JSON.parse(value) : value;
+  return JSON.stringify({
+    authors: data.authors ?? null,
+    since: data.since ?? null,
+    treeSince: data.treeSince ?? null,
+    summary: data.summary ?? null,
+    warnings: data.warnings ?? null,
+    trees: (data.trees ?? []).map((tree) => ({ name: tree?.name, ok: tree?.ok !== false })),
+    patches: data.patches ?? null,
+  });
+};
+
 const meaningful = (text) => {
   try {
-    const { generatedAt, ...rest } = JSON.parse(text);
-    return JSON.stringify(rest);
+    return findings(text);
   } catch {
     return null;
   }
@@ -32,7 +56,7 @@ export async function run(options, { trackImpl = track } = {}) {
   }
 
   const result = await trackImpl({ ...options, previous: prior });
-  const changed = previous === null || meaningful(previous) !== meaningful(serialize(result));
+  const changed = previous === null || meaningful(previous) !== findings(result);
 
   // An unchanged scan must leave the file alone, timestamp included: rewriting
   // it would make the daily job commit every day and rebuild the site for

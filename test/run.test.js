@@ -58,3 +58,36 @@ test("a corrupt existing file is replaced rather than trusted", async () => {
   const { changed } = await run({ output }, { trackImpl: async () => scan() });
   assert.equal(changed, true);
 });
+
+/* linux-next is rebuilt daily, so its head commit is different every morning.
+   Committing on that would rebuild the site every day to record that somebody
+   else had pushed something. */
+test("a tree moving on without us is not a change worth committing", async () => {
+  const output = await outputIn();
+  const before = scan({ trees: [{ name: "linux-next", ok: true, head: "aaa", describe: null }] });
+  await writeFile(output, `${JSON.stringify(before, null, 2)}\n`);
+
+  const after = scan({
+    generatedAt: "2026-12-05T06:17:00.000Z",
+    trees: [{ name: "linux-next", ok: true, head: "bbb", describe: null }],
+  });
+  const { changed } = await run({ output }, { trackImpl: async () => after });
+
+  assert.equal(changed, false);
+});
+
+/* A tree that stopped being readable changes what the page can claim. */
+test("a tree becoming unreadable is a change worth committing", async () => {
+  const output = await outputIn();
+  await writeFile(
+    output,
+    `${JSON.stringify(scan({ trees: [{ name: "iio", ok: true, head: "aaa" }] }), null, 2)}\n`
+  );
+
+  const { changed } = await run(
+    { output },
+    { trackImpl: async () => scan({ trees: [{ name: "iio", ok: false, head: null }] }) }
+  );
+
+  assert.equal(changed, true);
+});
