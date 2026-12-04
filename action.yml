@@ -57,5 +57,5 @@ outputs:
     description: The counts as a JSON object.
 
 runs:
-  using: node20
+  using: node24
   main: src/index.js
