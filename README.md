@@ -123,13 +123,19 @@ mainline turns a cheap scheduled job into one no hosted runner will finish.
 
 ## Costs and limits
 
-- The first run clones every tree, and that is the whole cost of the job. The
-  default `tree:0` filter fetches the commit graph alone — nothing here reads file
-  contents — which takes mainline from several gigabytes to well under one. Trees
-  other than mainline are additionally cut off at `since`, so they are smaller
-  again. Mainline is kept deep on purpose: `git tag --contains` needs real history
-  to say which release holds a commit. Cache `cache-dir`, or you pay for all of it
-  every run.
+- The first run clones every tree, and that is the whole cost of the job. Cache
+  `cache-dir`, or you pay for all of it every run.
+- **`mainline` defaults to `github.com/torvalds/linux.git`, not git.kernel.org,
+  and that is deliberate.** git.kernel.org does not advertise the `filter` fetch
+  capability, so `--filter=tree:0` against it is ignored without a word and you
+  get all five gigabytes — on a hosted runner that is most of the disk and more
+  than the whole Actions cache allowance. It is the same tree. If you repoint
+  `mainline` at a host that does not support partial clone, the run warns you
+  rather than quietly filling the disk.
+- Mainline is cloned deep on purpose: `git tag --contains` needs real history to
+  say which release holds a commit, so it cannot be shallow. Every other tree is
+  cut off at `since` instead, which git.kernel.org does support, so those stay
+  small wherever they are hosted.
 - `released` means a non-rc tag contains the commit. A patch in `v7.5-rc3` is
   reported as `mainline` with `predictedRelease: "v7.5"`, because it has not
   shipped yet.

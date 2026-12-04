@@ -1,4 +1,13 @@
-import { commitsByAuthor, describeHead, latestTag, releaseContaining, revParse, syncTree, treeRef } from "./git.js";
+import {
+  commitsByAuthor,
+  describeHead,
+  filterApplied,
+  latestTag,
+  releaseContaining,
+  revParse,
+  syncTree,
+  treeRef,
+} from "./git.js";
 import { searchLore } from "./lore.js";
 import { commitKey, looseKey, normalizeSubject, STATUS_RANK, subsystemOf } from "./patch.js";
 import { resolveTrees } from "./trees.js";
@@ -94,6 +103,17 @@ export async function track({
       log(`WARN ${message}`);
       treeReports.push({ name: tree.name, url: tree.url, ok: false, error: String(error.message ?? error) });
       continue;
+    }
+
+    // A host that does not advertise `filter` ignores it in silence, and the
+    // only symptom is a clone orders of magnitude larger than intended. Say so,
+    // because on a runner it surfaces as a full disk rather than as an error.
+    if (filter && filter !== "none" && tree.tags && !(await filterApplied(dir))) {
+      const message =
+        `tree ${tree.name}: the server ignored --filter=${filter}, so this is a full clone. ` +
+        `Point it at a host that supports partial clone (github.com does; git.kernel.org does not).`;
+      warnings.push(message);
+      log(`WARN ${message}`);
     }
 
     const ref = await treeRef(dir, tree);

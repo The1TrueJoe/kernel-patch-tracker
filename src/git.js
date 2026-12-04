@@ -159,6 +159,24 @@ export async function describeHead(dir, ref) {
   }
 }
 
+/**
+ * Did the server honour the partial-clone filter we asked for?
+ *
+ * A server that does not advertise `filter` ignores it without a word, and the
+ * only symptom is a clone orders of magnitude bigger than intended — which on
+ * a hosted runner shows up as a full disk rather than as an error anyone can
+ * read. git records the filter in the config only when it actually took, so
+ * that is what gets checked.
+ */
+export async function filterApplied(dir) {
+  try {
+    const value = await git(["config", "--get", "remote.origin.partialclonefilter"], { cwd: dir });
+    return Boolean(value.trim());
+  } catch {
+    return false;
+  }
+}
+
 export async function revParse(dir, ref) {
   try {
     return (await git(["rev-parse", ref], { cwd: dir })).trim() || null;

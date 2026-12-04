@@ -6,8 +6,19 @@
  * kernel release, and treating one as a release would date patches wrongly.
  */
 export const KNOWN_TREES = {
+  /**
+   * Linus's own mirror, not git.kernel.org.
+   *
+   * git.kernel.org does not advertise the `filter` fetch capability, so a
+   * partial clone against it is silently ignored and you get all five
+   * gigabytes of mainline — on a hosted runner that is most of the disk and
+   * more than the whole Actions cache allowance. Mainline is the one tree that
+   * cannot be shallow either, because `git tag --contains` needs real history,
+   * so a host that honours `--filter` is the only way it fits. github.com
+   * does; this is the same tree.
+   */
   mainline: {
-    url: "https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git",
+    url: "https://github.com/torvalds/linux.git",
     tags: true,
   },
   "linux-next": {
