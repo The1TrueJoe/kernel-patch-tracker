@@ -86,6 +86,7 @@ npx kernel-patch-tracker -a you@example.com -t mainline -t net-next -o patches.j
 | `filter` | `tree:0` | Partial-clone filter. |
 | `refresh` | `false` | Ignore what earlier runs settled and scan everything again. |
 | `allow-partial` | `false` | Write a result even when a tree could not be read. |
+| `patch-dir` | — | Also fetch each patch from lore into this directory. |
 | `lore` | `true` | Also search lore.kernel.org for posted-but-unapplied patches. |
 | `lore-limit` | `200` | Most lore messages to read per author. |
 
@@ -108,6 +109,27 @@ Measured on a real contributor's trees: linux-next found all 16 queued patches;
 none that linux-next had missed. Each of those costs around 500 MB of clone, and
 two of them could not be bounded at all (see below). Name one only when the label
 matters more to you than the gigabytes.
+
+## Series, and the patches themselves
+
+Every record carries a `series`. Where b4 generated the message-id — most
+kernel contributors send with it — the series comes straight out of it:
+
+```
+20261125-iio-ad5246-v2-6-8feeb630f0b6@telaak.dev
+         └── slug ──┘ └v┘ └index┘
+```
+
+The slug is the only part that survives a reroll, so v1 and v4 of the same work
+group together while the version and the patch's place in the series stay
+available. A message-id b4 did not write falls back to the subsystem prefix.
+
+Set `patch-dir` and each patch is also fetched from lore as a plain file, with
+the mail envelope stripped — a raw lore message is about four fifths ARC seals
+and Received lines, so this keeps roughly a fifth of it. That exists because
+lore sends no `Access-Control-Allow-Origin`, so a page cannot fetch a patch from
+the browser; it has to be given one from its own origin. Patches already on disk
+are not re-fetched, and the rest go one at a time with a pause between.
 
 ## Outputs
 

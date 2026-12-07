@@ -86,3 +86,36 @@ export const patchKey = (patch) =>
  * lets the history window shrink instead of growing without bound.
  */
 export const isTerminal = (patch) => patch?.status === "released" && Boolean(patch?.release);
+
+/**
+ * The series a patch belongs to, read out of its lore message-id.
+ *
+ * b4 — which most kernel contributors send with — generates message-ids of the
+ * form `<date>-<slug>-v<version>-<index>-<hash>@<domain>`, so
+ * `20261125-iio-ad5246-v2-6-8feeb630f0b6@telaak.dev` is patch 6 of the
+ * `iio-ad5246` series. The slug is the one part that survives a reroll: v1 and
+ * v4 of the same work carry different dates, versions and hashes but the same
+ * slug, which makes it the right thing to group on.
+ *
+ * Returns null for a message-id b4 did not write, and the caller falls back to
+ * the subsystem prefix.
+ */
+export function seriesOf(loreUrl) {
+  const id = String(loreUrl ?? "")
+    .replace(/^https?:\/\/lore\.kernel\.org\/[^/]+\//, "")
+    .replace(/\/+$/, "");
+  if (!id) return null;
+
+  const match = id.match(/^(\d{8})-(.+?)(?:-v(\d+))?-(\d+)-([0-9a-f]{8,})@/);
+  if (!match) return null;
+
+  return {
+    slug: match[2],
+    version: match[3] ? Number(match[3]) : 1,
+    index: Number(match[4]),
+    sentOn: `${match[1].slice(0, 4)}-${match[1].slice(4, 6)}-${match[1].slice(6, 8)}`,
+  };
+}
+
+/** A readable name for a series, from its slug: "iio-ad5246" -> "iio ad5246". */
+export const seriesLabel = (slug) => String(slug ?? "").replace(/-/g, " ");

@@ -1,0 +1,90 @@
+/**
+ * Fetching the patches themselves from lore, so a site can show them.
+ *
+ * lore serves no CORS header, so a page cannot fetch a patch from the browser:
+ * whatever wants to display one has to have been given it. These are written
+ * next to the JSON, as plain files on the caller's own origin.
+ */
+import { mkdir, writeFile, readFile } from "node:fs/promises";
+import path from "node:path";
+
+const USER_AGENT = "kernel-patch-tracker (+https://github.com/The1TrueJoe/kernel-patch-tracker)";
+
+/** The message-id out of a lore URL, which is also a good filename. */
+export const messageId = (loreUrl) =>
+  String(loreUrl ?? "")
+    .replace(/^https?:\/\/lore\.kernel\.org\/[^/]+\//, "")
+    .replace(/\/+$/, "");
+
+/** A message-id is attacker-adjacent data, and it becomes a path. */
+export const safeName = (id) =>
+  String(id)
+    .replace(/[^A-Za-z0-9._@+-]/g, "_")
+    .replace(/^\.+/, "_")
+    .slice(0, 180);
+
+/**
+ * Strip the mail envelope, keep the patch.
+ *
+ * A raw lore message is mostly ARC seals, DKIM signatures and Received lines.
+ * None of that is the patch, it is four times its size, and it would be the
+ * bulk of what a visitor downloads. What is kept is the commit message and the
+ * diff: everything from the first blank line after the headers.
+ */
+export function stripEnvelope(raw) {
+  const text = String(raw).replace(/\r\n/g, "\n");
+  const blank = text.indexOf("\n\n");
+  const body = blank === -1 ? text : text.slice(blank + 2);
+
+  // The mbox "From " line and any trailing mbox separator are not content.
+  return body.replace(/^From \S+.*\n/, "").trimEnd() + "\n";
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Write each patch that has a lore URL into `dir`, and record the filename.
+ *
+ * Fetched one at a time with a pause between, deliberately. These are somebody
+ * else's servers, and a tool that tears through a few hundred of their pages on
+ * a schedule is one they are right to block. Anything already on disk is left
+ * alone, so a cached run costs nothing.
+ */
+export async function fetchPatches(patches, { dir, fetchImpl = fetch, delayMs = 250, log = () => {} }) {
+  await mkdir(dir, { recursive: true });
+
+  let written = 0;
+  let reused = 0;
+  const failures = [];
+
+  for (const patch of patches) {
+    const id = messageId(patch.lore);
+    if (!id) continue;
+
+    const name = `${safeName(id)}.patch`;
+    const target = path.join(dir, name);
+
+    if (await readFile(target, "utf8").then(() => true, () => false)) {
+      patch.patch = name;
+      reused++;
+      continue;
+    }
+
+    try {
+      const response = await fetchImpl(`https://lore.kernel.org/all/${encodeURIComponent(id)}/raw`, {
+        headers: { "user-agent": USER_AGENT, accept: "text/plain" },
+      });
+      if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+      await writeFile(target, stripEnvelope(await response.text()));
+      patch.patch = name;
+      written++;
+    } catch (error) {
+      failures.push(`${id}: ${error.message}`);
+    }
+
+    await sleep(delayMs);
+  }
+
+  log(`patches: ${written} fetched, ${reused} already on disk, ${failures.length} failed`);
+  return { written, reused, failures };
+}

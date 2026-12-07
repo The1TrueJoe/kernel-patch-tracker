@@ -15,9 +15,11 @@ import {
   looseKey,
   normalizeSubject,
   patchKey,
+  seriesOf,
   STATUS_RANK,
   subsystemOf,
 } from "./patch.js";
+import { fetchPatches } from "./patchfile.js";
 import { resolveTrees } from "./trees.js";
 
 /**
@@ -92,6 +94,7 @@ export async function track({
   previous = null,
   refresh = false,
   allowPartial = false,
+  patchDir = null,
   log = () => {},
   fetchImpl = fetch,
 }) {
@@ -316,6 +319,26 @@ export async function track({
     if (rank) return rank;
     return String(b.authorDate ?? "").localeCompare(String(a.authorDate ?? ""));
   });
+
+  /*
+   * Series identity, from the lore message-id where b4 wrote one.
+   *
+   * A reroll changes a patch's date, version and hash but not its slug, so v1
+   * and v4 of the same work group together. Without a usable message-id the
+   * subsystem prefix stands in, which groups the same work slightly more
+   * coarsely rather than scattering it.
+   */
+  for (const patch of all) {
+    const series = seriesOf(patch.lore);
+    patch.series = series
+      ? { id: series.slug, version: series.version, index: series.index }
+      : { id: patch.subsystem ?? patch.subject, version: null, index: null };
+  }
+
+  if (patchDir) {
+    const { failures } = await fetchPatches(all, { dir: patchDir, log });
+    for (const failure of failures) warnings.push(`patch fetch ${failure}`);
+  }
 
   const summary = { total: all.length, released: 0, mainline: 0, queued: 0, posted: 0 };
   for (const patch of all) summary[patch.status]++;

@@ -35,6 +35,10 @@ inputs:
     description: Ignore what earlier runs already settled and scan everything again.
     required: false
     default: "false"
+  patch-dir:
+    description: Also fetch each patch from lore into this directory, as a plain file per patch with the mail envelope stripped. lore sends no CORS header, so a page cannot fetch a patch itself — this is how a site gets something to display. Fetched one at a time with a pause, and anything already on disk is left alone.
+    required: false
+    default: ""
   allow-partial:
     description: Write a result even when a configured tree could not be read. Off by default, because an unreadable tree silently demotes its patches to "posted" rather than leaving a gap.
     required: false

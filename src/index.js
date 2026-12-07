@@ -17,6 +17,7 @@ try {
     loreLimit: Number(getInput("lore-limit", "200")),
     refresh: getBoolean("refresh", false),
     allowPartial: getBoolean("allow-partial", false),
+    patchDir: getInput("patch-dir", "") || null,
     log: info,
   };
 
