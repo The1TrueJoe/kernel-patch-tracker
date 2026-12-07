@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { seriesOf, seriesLabel } from "../src/patch.js";
-import { messageId, safeName, stripEnvelope } from "../src/patchfile.js";
+import { bodyAuthor, messageId, safeName, stripEnvelope } from "../src/patchfile.js";
 
 const url = (id) => `https://lore.kernel.org/all/${id}/`;
 
@@ -78,4 +78,24 @@ test("the mail envelope is stripped and the patch kept", () => {
   assert.ok(body.startsWith("The commit message."));
   assert.ok(body.includes("diff --git"));
   assert.ok(body.endsWith("\n"));
+});
+
+/* lore is searched by sender, so carrying someone else's patch in your series
+   puts it in your results. Reporting it as yours would claim their work. */
+test("a patch names its own author when the sender did not write it", () => {
+  const carried = "From: Chuanhong Guo <gch981213@gmail.com>\nThe commit message.\n";
+  assert.deepEqual(bodyAuthor(carried), { name: "Chuanhong Guo", email: "gch981213@gmail.com" });
+});
+
+test("an ordinary patch body names nobody", () => {
+  assert.equal(bodyAuthor("The commit message.\n\n---\ndiff --git a/x b/x\n"), null);
+  // Only the first line counts: a From: quoted further down is not the author.
+  assert.equal(bodyAuthor("Message.\nFrom: Someone <a@b.c>\n"), null);
+});
+
+test("a quoted display name is unquoted", () => {
+  assert.deepEqual(bodyAuthor('From: "Deng, Qingfang" <q@example.com>'), {
+    name: "Deng, Qingfang",
+    email: "q@example.com",
+  });
 });

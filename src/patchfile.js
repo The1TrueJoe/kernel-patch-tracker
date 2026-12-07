@@ -48,6 +48,22 @@ export function stripEnvelope(raw) {
   return body.replace(/^From \S+.*\n/, "").trimEnd() + "\n";
 }
 
+/**
+ * The author a patch names for itself, when that is not the person who sent it.
+ *
+ * `git send-email` puts `From: <author>` as the first line of the body when the
+ * author differs from the sender, and `git am` reads it back. It matters here
+ * because the lore side of this tool searches by sender: carrying somebody
+ * else's patch in your series puts it in your results, and reporting it as
+ * yours would be claiming their work.
+ */
+export function bodyAuthor(body) {
+  const first = String(body).split("\n", 1)[0] ?? "";
+  const match = first.match(/^From:\s*(.*?)\s*<([^>]+)>\s*$/);
+  if (!match) return null;
+  return { name: match[1].replace(/^"|"$/g, "").trim() || null, email: match[2].trim() };
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -58,6 +74,15 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * a schedule is one they are right to block. Anything already on disk is left
  * alone, so a cached run costs nothing.
  */
+/** Record the real author on a patch its sender did not write. */
+function noteAuthor(patch, body) {
+  const author = bodyAuthor(body);
+  if (!author) return;
+  const sender = String(patch?.author?.email ?? "").toLowerCase();
+  if (author.email.toLowerCase() === sender) return;
+  patch.carried = author;
+}
+
 export async function fetchPatches(patches, { dir, fetchImpl = fetch, delayMs = 250, log = () => {} }) {
   await mkdir(dir, { recursive: true });
 
@@ -72,8 +97,10 @@ export async function fetchPatches(patches, { dir, fetchImpl = fetch, delayMs = 
     const name = `${safeName(id)}.patch`;
     const target = path.join(dir, name);
 
-    if (await readFile(target, "utf8").then(() => true, () => false)) {
+    const existing = await readFile(target, "utf8").catch(() => null);
+    if (existing !== null) {
       patch.patch = name;
+      noteAuthor(patch, existing);
       reused++;
       continue;
     }
@@ -83,8 +110,10 @@ export async function fetchPatches(patches, { dir, fetchImpl = fetch, delayMs = 
         headers: { "user-agent": USER_AGENT, accept: "text/plain" },
       });
       if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
-      await writeFile(target, stripEnvelope(await response.text()));
+      const body = stripEnvelope(await response.text());
+      await writeFile(target, body);
       patch.patch = name;
+      noteAuthor(patch, body);
       written++;
     } catch (error) {
       failures.push(`${id}: ${error.message}`);

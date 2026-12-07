@@ -124,6 +124,12 @@ The slug is the only part that survives a reroll, so v1 and v4 of the same work
 group together while the version and the patch's place in the series stay
 available. A message-id b4 did not write falls back to the subsystem prefix.
 
+With `patch-dir` set, a patch whose body opens with `From:` naming somebody other
+than the sender gets a `carried` field holding that author. This matters because
+the lore half of this tool searches by *sender*: carrying a dependency patch in
+your own series puts it in your results, and reporting it as yours would be
+claiming someone else's work.
+
 Set `patch-dir` and each patch is also fetched from lore as a plain file, with
 the mail envelope stripped — a raw lore message is about four fifths ARC seals
 and Received lines, so this keeps roughly a fifth of it. That exists because
