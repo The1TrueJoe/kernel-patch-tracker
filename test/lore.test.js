@@ -48,6 +48,12 @@ test("a reply, a cover letter and a non-patch are not the author's patches", () 
   assert.equal(isOwnPatch("[PATCH iwl-net] e1000: cancel the reset task"), true);
   assert.equal(isOwnPatch("Re: [PATCH net-next v2 3/3] net: stmmac: add glue"), false);
   assert.equal(isOwnPatch("[PATCH iwl-next v2 0/4] e1000: phylink for the CE4100"), false);
+  // b4 pads the index to the width of the total, so a twelve-patch series
+  // numbers its cover letter 00/12.
+  assert.equal(isOwnPatch("[PATCH v3 00/12] leds: ktd202x: Add Etek ET6326"), false);
+  assert.equal(isOwnPatch("[PATCH v3 000/100] a very large series"), false);
+  assert.equal(isOwnPatch("[PATCH v3 01/12] leds: ktd202x: first real patch"), true);
+  assert.equal(isOwnPatch("[PATCH v3 10/12] leds: ktd202x: a later one"), true);
   assert.equal(isOwnPatch("[GIT PULL] sound fixes"), false);
   assert.equal(isOwnPatch("a question about the b53 driver"), false);
 });

@@ -59,8 +59,17 @@ export function isOwnPatch(subject) {
   const bracket = text.match(/^\[([^\]]*)\]/);
   if (!bracket) return false;
   if (!/\bPATCH\b/i.test(bracket[1])) return false;
-  // "0/7" is the cover letter; "1/7" onwards are the patches.
-  if (/\b0\/\d+\b/.test(bracket[1])) return false;
+
+  /*
+   * "0/7" is the cover letter, and "1/7" onwards are the patches. The index is
+   * parsed rather than pattern-matched because b4 pads it to the width of the
+   * total: a twelve-patch series numbers its cover letter "00/12", which a
+   * naive /\b0\/\d+/ misses, and the cover letter then lands on the page as a
+   * patch that has no diff.
+   */
+  const numbered = bracket[1].match(/(\d+)\s*\/\s*(\d+)/);
+  if (numbered && Number(numbered[1]) === 0) return false;
+
   return true;
 }
 
