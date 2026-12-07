@@ -47,7 +47,12 @@ test("a message-id cannot escape the patch directory", () => {
     assert.ok(!name.includes("\\"), `${name} still has a backslash`);
     assert.ok(!name.startsWith("."), `${name} still starts with a dot`);
   }
-  assert.ok(safeName("20261125-iio-ad5246-v2-6-abc@telaak.dev").endsWith("@telaak.dev"));
+  // The name has to survive encodeURIComponent unchanged, or the page asks a
+  // static host for %40 and gets a 404.
+  for (const id of ["20261125-iio-ad5246-v2-6-abc@telaak.dev", "a+b@c.example", "CAFoo+Bar@mail.gmail.com"]) {
+    const name = `${safeName(id)}.patch`;
+    assert.equal(encodeURIComponent(name), name, `${name} changes when encoded`);
+  }
 });
 
 /* The envelope is four fifths of a raw lore message and none of it is the

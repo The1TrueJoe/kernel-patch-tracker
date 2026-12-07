@@ -16,11 +16,19 @@ export const messageId = (loreUrl) =>
     .replace(/^https?:\/\/lore\.kernel\.org\/[^/]+\//, "")
     .replace(/\/+$/, "");
 
-/** A message-id is attacker-adjacent data, and it becomes a path. */
+/**
+ * A message-id becomes both a filename and a URL path segment.
+ *
+ * The allowed set is deliberately narrower than what a filename permits: `@`
+ * and `+` are legal in a path but `encodeURIComponent` escapes them, so a name
+ * holding either is fetched as `%40` and a static host that does not decode it
+ * answers 404. Restricting to characters no encoder touches means the name on
+ * disk and the name in the URL are always the same string.
+ */
 export const safeName = (id) =>
   String(id)
-    .replace(/[^A-Za-z0-9._@+-]/g, "_")
-    .replace(/^\.+/, "_")
+    .replace(/[^A-Za-z0-9._-]/g, "_")
+    .replace(/^[._-]+/, "_")
     .slice(0, 180);
 
 /**
