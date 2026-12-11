@@ -33,6 +33,40 @@ const exists = (p) =>
     () => false
   );
 
+/** Is this branch in the clone? */
+const hasBranch = (dir, branch) =>
+  git(["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], { cwd: dir }).then(
+    () => true,
+    () => false
+  );
+
+/**
+ * The branch a bare clone's HEAD points at.
+ *
+ * A tree given as a bare URL names no branch of its own, and the one to read is
+ * then whatever the server called its default. `git clone --bare` writes that
+ * into HEAD as a symref, so it can be read back out of the clone rather than
+ * asked for over the network again.
+ *
+ * Where HEAD names nothing the clone actually holds, the branches present are
+ * the only honest answer. `master` and `main` are preferred among them because
+ * a kernel tree uses one or the other, and guessing a staging branch would read
+ * work the maintainer has not committed to.
+ */
+async function defaultBranch(dir) {
+  const head = (await git(["symbolic-ref", "--short", "HEAD"], { cwd: dir }).catch(() => "")).trim();
+  if (head && (await hasBranch(dir, head))) return head;
+
+  const present = (
+    await git(["for-each-ref", "--format=%(refname:short)", "refs/heads"], { cwd: dir }).catch(() => "")
+  )
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  return present.find((branch) => branch === "master" || branch === "main") ?? present[0] ?? head ?? "master";
+}
+
 /**
  * Make sure `tree` is present under `cacheDir` and up to date.
  *
