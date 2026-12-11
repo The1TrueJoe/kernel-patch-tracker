@@ -88,7 +88,8 @@ npx kernel-patch-tracker -a you@example.com -t mainline -t net-next -o patches.j
 | `allow-partial` | `false` | Write a result even when a tree could not be read. |
 | `patch-dir` | — | Also fetch each patch from lore into this directory. |
 | `lore` | `true` | Also search lore.kernel.org for posted-but-unapplied patches. |
-| `lore-limit` | `200` | Most lore messages to read per author. |
+| `lore-limit` | `200` | Most lore messages to read per author. Messages, not patches: see [Costs and limits](#costs-and-limits). |
+| `exclude` | — | Series or subjects not to report, one glob per line or comma separated. |
 
 Known tree names: `mainline`, `linux-next`, `net`, `net-next`, `iwl-next`, `iio`,
 `asoc`, `sound`, `drm-misc`, `drm`, `char-misc`, `usb`, `staging`, `tty`, `pci`,
@@ -137,9 +138,47 @@ lore sends no `Access-Control-Allow-Origin`, so a page cannot fetch a patch from
 the browser; it has to be given one from its own origin. Patches already on disk
 are not re-fetched, and the rest go one at a time with a pause between.
 
+## What is not reported
+
+Found is not the same as worth reporting, and two kinds of patch are real,
+still on lore, and not news.
+
+**A posting a later version replaced.** Normally a reroll never shows up twice:
+it keeps the subject, so it collides with its own earlier posting on subject and
+author and merges into one row carrying the newest message-id. It shows up twice
+when the subject changed, which a retitle or a patch split in two will do, and
+then the old title stands on its own as work apparently still awaiting review.
+A patch at a lower version than the highest its slug reached is dropped. One
+that reached a tree is kept however old its version, because a maintainer taking
+v2 does not unapply the v1 they already took.
+
+**Work you gave up on.** Abandon a series and it stays on lore for ever, in no
+tree, which is indistinguishable from waiting for review. `exclude` is how you
+say so:
+
+```yaml
+exclude: |
+  powervr-sgx
+  sysfb-dirtyfb
+```
+
+Each pattern is a glob where `*` is the only metacharacter, matched without
+regard to case against the b4 series slug and against the full subject,
+**anchored at both ends**. So `sysfb-dirtyfb` drops that series alone, and
+`*sysfb*` is how you ask for everything that mentions it. Anchoring is the
+point: unanchored, a short pattern quietly takes out work it was never aimed at.
+Excluding a slug takes every patch sent under it, including the ones whose own
+subject says something else: in a thirteen-patch `powervr-sgx` series, three
+name `gma500` and `gem-shmem` rather than `powervr_sgx`, and they were part of
+the same abandoned work.
+
+Nothing dropped either way is fetched, so an abandoned series leaves no patch
+bodies on disk for a page that will never link to them.
+
 ## Outputs
 
-`json-path`, `changed`, `total`, `released`, `queued`, `posted`, `summary`.
+`json-path`, `changed`, `total`, `released`, `queued`, `posted`, `summary`,
+`carried-forward`, `excluded`, `superseded`.
 
 `changed` is the useful one: it compares against the file already on disk and
 ignores the timestamp, so a day where nothing moved does not produce a commit.
@@ -175,6 +214,15 @@ can drop a queued patch as easily as merge it.
 That is what lets the windows stay short. Without it, every run would have to
 reach back far enough to rediscover a patch released years ago, and the clone
 would have to be deep enough to contain it, for ever.
+
+**`lore-limit` is counted in messages, not patches.** The search is by sender
+and returns everything with your name on it, newest first: every review reply on
+your own threads, and every cover letter, each of which spends the budget and is
+then thrown away. An author with 300 patches on the lists can easily have 500
+messages, so at the default the oldest series fall off the end and are reported
+as though they were never sent. Raise it until the number of patches the run
+reports stops going up. The walk stops on the first short page, so a limit
+higher than your archive costs nothing.
 
 **The two windows do different jobs.** Mainline is asked *which release contains
 this*, which needs real history, so it is cloned deep and filtered down to the

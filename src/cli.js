@@ -22,6 +22,7 @@ const { values } = parseArgs({
     "patch-dir": { type: "string" },
     filter: { type: "string", default: "tree:0" },
     "no-lore": { type: "boolean", default: false },
+    exclude: { type: "string", multiple: true },
     quiet: { type: "boolean", short: "q", default: false },
     help: { type: "boolean", short: "h", default: false },
   },
@@ -43,6 +44,9 @@ if (values.help || !values.author?.length) {
       `      --patch-dir <dir>  Also fetch each patch from lore into this directory.\n` +
       `      --filter <spec>    git partial-clone filter. Default: tree:0\n` +
       `      --no-lore          Skip the lore.kernel.org search for posted patches.\n` +
+      `      --exclude <glob>   Do not report a series or subject matching this.\n` +
+      `                         Repeatable. Anchored, so * is how you ask for\n` +
+      `                         a substring: --exclude "*sysfb*"\n` +
       `  -q, --quiet            Only print the summary.\n`
   );
   process.exit(values.help ? 0 : 1);
@@ -60,6 +64,7 @@ const { result, changed, output } = await run({
   patchDir: values["patch-dir"] ?? null,
   filter: values.filter,
   includeLore: !values["no-lore"],
+  exclude: values.exclude ?? [],
   log: values.quiet ? () => {} : (m) => process.stderr.write(`${m}\n`),
 });
 

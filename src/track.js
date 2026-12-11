@@ -20,6 +20,7 @@ import {
   subsystemOf,
 } from "./patch.js";
 import { fetchPatches } from "./patchfile.js";
+import { isExcluded, supersededPatches } from "./select.js";
 import { resolveTrees } from "./trees.js";
 
 /**
@@ -91,6 +92,7 @@ export async function track({
   filter = "tree:0",
   includeLore = true,
   loreLimit = 200,
+  exclude = [],
   previous = null,
   refresh = false,
   allowPartial = false,
@@ -335,13 +337,31 @@ export async function track({
       : { id: patch.subsystem ?? patch.subject, version: null, index: null };
   }
 
+  /*
+   * What found is not the same as what is worth reporting.
+   *
+   * Exclusion runs first, and supersession is then judged only among what
+   * survives it. That order is deliberate: a version nobody is going to see
+   * must not be what makes an earlier one look replaced.
+   */
+  const excluded = new Set(all.filter((patch) => isExcluded(patch, exclude)));
+  if (excluded.size) log(`excluded: ${excluded.size} patch(es) matched a pattern`);
+
+  const standing = all.filter((patch) => !excluded.has(patch));
+  const superseded = new Set(supersededPatches(standing));
+  if (superseded.size) log(`superseded: ${superseded.size} posting(s) replaced by a later version`);
+
+  /* Nothing dropped here is fetched either: an abandoned series should not
+     leave thirteen patch bodies on the site that nothing links to. */
+  const kept = standing.filter((patch) => !superseded.has(patch));
+
   if (patchDir) {
-    const { failures } = await fetchPatches(all, { dir: patchDir, log });
+    const { failures } = await fetchPatches(kept, { dir: patchDir, log });
     for (const failure of failures) warnings.push(`patch fetch ${failure}`);
   }
 
-  const summary = { total: all.length, released: 0, mainline: 0, queued: 0, posted: 0 };
-  for (const patch of all) summary[patch.status]++;
+  const summary = { total: kept.length, released: 0, mainline: 0, queued: 0, posted: 0 };
+  for (const patch of kept) summary[patch.status]++;
 
   return {
     generatedAt: new Date().toISOString(),
@@ -349,10 +369,12 @@ export async function track({
     since,
     treeSince,
     carriedForward: carried.length,
+    excluded: excluded.size,
+    superseded: superseded.size,
     trees: treeReports,
     summary,
     warnings,
-    patches: all,
+    patches: kept,
   };
 }
 

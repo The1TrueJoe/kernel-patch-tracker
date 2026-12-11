@@ -47,3 +47,23 @@ jobs:
           cat smoke.json
           test "${{ steps.track.outputs.total }}" = "2"
           test "${{ steps.track.outputs.changed }}" = "true"
+
+      # Proves `exclude` reaches the scan through the action's inputs, which a
+      # unit test on the matcher cannot show.
+      - uses: ./
+        id: excluded
+        with:
+          authors: ada@example.com
+          trees: local=/tmp/tree
+          filter: none
+          lore: "false"
+          output: excluded.json
+          exclude: "*LED support*"
+
+      - name: Check the excluded one is gone
+        run: |
+          cat excluded.json
+          test "${{ steps.excluded.outputs.total }}" = "1"
+          test "${{ steps.excluded.outputs.excluded }}" = "1"
+          grep -q "ad7779" excluded.json
+          ! grep -q "LED support" excluded.json

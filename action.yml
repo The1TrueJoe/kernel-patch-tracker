@@ -52,9 +52,13 @@ inputs:
     required: false
     default: "true"
   lore-limit:
-    description: Most lore messages to read per author.
+    description: Most lore messages to read per author. Counted in messages and not in patches, and replies on your own threads spend it, so a busy author needs more than the default to reach their older series.
     required: false
     default: "200"
+  exclude:
+    description: Series or subjects not to report, one glob per line or comma separated. Matched against the b4 series slug and the full subject, anchored at both ends, so "sysfb-dirtyfb" drops that series and "*sysfb*" drops anything mentioning it. For work you abandoned, which is still on lore and would otherwise be reported as awaiting review for ever.
+    required: false
+    default: ""
 
 outputs:
   json-path:
@@ -71,6 +75,10 @@ outputs:
     description: Patches posted to a list and not yet applied anywhere.
   carried-forward:
     description: Patches taken as final from the previous run instead of being scanned for again.
+  excluded:
+    description: Patches dropped because they matched `exclude`.
+  superseded:
+    description: Postings dropped because a later version of their series replaced them.
   summary:
     description: The counts as a JSON object.
 

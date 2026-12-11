@@ -15,6 +15,7 @@ try {
     filter: getInput("filter", "tree:0"),
     includeLore: getBoolean("lore", true),
     loreLimit: Number(getInput("lore-limit", "200")),
+    exclude: getList("exclude"),
     refresh: getBoolean("refresh", false),
     allowPartial: getBoolean("allow-partial", false),
     patchDir: getInput("patch-dir", "") || null,
@@ -40,6 +41,8 @@ try {
   await setOutput("queued", String(summary.queued));
   await setOutput("posted", String(summary.posted));
   await setOutput("carried-forward", String(result.carriedForward ?? 0));
+  await setOutput("excluded", String(result.excluded ?? 0));
+  await setOutput("superseded", String(result.superseded ?? 0));
   await setOutput("summary", summary);
 } catch (error) {
   setFailed(error?.stack ?? String(error));
