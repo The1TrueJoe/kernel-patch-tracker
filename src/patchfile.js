@@ -5,7 +5,7 @@
  * whatever wants to display one has to have been given it. These are written
  * next to the JSON, as plain files on the caller's own origin.
  */
-import { mkdir, writeFile, readFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const USER_AGENT = "kernel-patch-tracker (+https://github.com/The1TrueJoe/kernel-patch-tracker)";
@@ -83,7 +83,42 @@ function noteAuthor(patch, body) {
   patch.carried = author;
 }
 
-export async function fetchPatches(patches, { dir, fetchImpl = fetch, delayMs = 250, log = () => {} }) {
+/**
+ * Delete the patch bodies no reported patch refers to any more.
+ *
+ * A reroll strands the version before it. The row keeps the newest message-id,
+ * so the file named after the old one stays on disk for ever, linked by nothing
+ * and still served: four patches resent twice is eight dead files, and over a
+ * few series that is most of the directory.
+ *
+ * Two things keep this from being the dangerous kind of delete. Only a name
+ * this tool could have written itself is considered, which is what `safeName`
+ * leaving it unchanged proves. And an empty keep set prunes nothing: a run that
+ * reported no patches at all is a broken run, not an instruction to delete
+ * every patch body in the directory.
+ */
+export async function prunePatches(patches, { dir, log = () => {} }) {
+  const keep = new Set((patches ?? []).map((patch) => patch?.patch).filter(Boolean));
+  if (!keep.size) return { removed: [] };
+
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+  const removed = [];
+
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+    const { name } = entry;
+    if (!name.endsWith(".patch") || keep.has(name)) continue;
+    if (`${safeName(name.slice(0, -".patch".length))}.patch` !== name) continue;
+
+    await rm(path.join(dir, name), { force: true });
+    removed.push(name);
+  }
+
+  if (removed.length) log(`patches: ${removed.length} stale body(ies) removed`);
+  return { removed };
+}
+
+export async function fetchPatches(patches, { dir, fetchImpl = fetch, delayMs = 250, prune = false, log = () => {} }) {
   await mkdir(dir, { recursive: true });
 
   let written = 0;
@@ -123,5 +158,9 @@ export async function fetchPatches(patches, { dir, fetchImpl = fetch, delayMs = 
   }
 
   log(`patches: ${written} fetched, ${reused} already on disk, ${failures.length} failed`);
-  return { written, reused, failures };
+
+  /* After fetching, so a body that was just written is never a candidate. */
+  const { removed } = prune ? await prunePatches(patches, { dir, log }) : { removed: [] };
+
+  return { written, reused, failures, removed };
 }

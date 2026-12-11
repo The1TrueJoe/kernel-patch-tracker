@@ -39,6 +39,10 @@ inputs:
     description: Also fetch each patch from lore into this directory, as a plain file per patch with the mail envelope stripped. lore sends no CORS header, so a page cannot fetch a patch itself — this is how a site gets something to display. Fetched one at a time with a pause, and anything already on disk is left alone.
     required: false
     default: ""
+  prune:
+    description: Delete patch bodies in `patch-dir` that no reported patch refers to any more. A reroll strands the bodies of the version before it, which stay served and linked by nothing. Only names this action could have written itself are touched, nothing is pruned when the run reported no patches at all, and pruning is skipped when the lore search failed, because that is what the names come from.
+    required: false
+    default: "true"
   allow-partial:
     description: Write a result even when a configured tree could not be read. Off by default, because an unreadable tree silently demotes its patches to "posted" rather than leaving a gap.
     required: false
@@ -79,6 +83,8 @@ outputs:
     description: Patches dropped because they matched `exclude`.
   superseded:
     description: Postings dropped because a later version of their series replaced them.
+  pruned:
+    description: Patch bodies deleted from `patch-dir` because nothing refers to them any more.
   summary:
     description: The counts as a JSON object.
 

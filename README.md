@@ -85,6 +85,7 @@ npx kernel-patch-tracker -a you@example.com -t mainline -t net-next -o patches.j
 | `tree-since` | `9 months ago` | How far back to clone and scan **every other tree**. |
 | `filter` | `tree:0` | Partial-clone filter. |
 | `refresh` | `false` | Ignore what earlier runs settled and scan everything again. |
+| `prune` | `true` | Delete patch bodies in `patch-dir` that nothing refers to any more. |
 | `allow-partial` | `false` | Write a result even when a tree could not be read. |
 | `patch-dir` | — | Also fetch each patch from lore into this directory. |
 | `lore` | `true` | Also search lore.kernel.org for posted-but-unapplied patches. |
@@ -175,10 +176,20 @@ the same abandoned work.
 Nothing dropped either way is fetched, so an abandoned series leaves no patch
 bodies on disk for a page that will never link to them.
 
+With `patch-dir` set, bodies nothing refers to any more are also deleted. The
+reason is rerolls: a row keeps the newest message-id, so the file named after
+the version before it stays on disk linked by nothing, and a four-patch series
+resent twice is eight dead files. Three things bound the delete. Only a name
+this action could have written itself is a candidate. A run that reported no
+patches prunes nothing, because that is a broken run and not an instruction to
+empty the directory. And a run whose lore search failed prunes nothing either,
+since the names come from lore and losing them is not the same as the bodies
+having gone stale. Set `prune: false` to keep them all.
+
 ## Outputs
 
 `json-path`, `changed`, `total`, `released`, `queued`, `posted`, `summary`,
-`carried-forward`, `excluded`, `superseded`.
+`carried-forward`, `excluded`, `superseded`, `pruned`.
 
 `changed` is the useful one: it compares against the file already on disk and
 ignores the timestamp, so a day where nothing moved does not produce a commit.

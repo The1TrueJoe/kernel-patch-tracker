@@ -67,3 +67,24 @@ jobs:
           test "${{ steps.excluded.outputs.excluded }}" = "1"
           grep -q "ad7779" excluded.json
           ! grep -q "LED support" excluded.json
+
+      # A body from an earlier run that nothing refers to any more. There is no
+      # lore in this job, so no patch has a body and the empty-keep-set guard is
+      # what has to hold here: pruning must leave it alone rather than read a
+      # report with no bodies in it as licence to empty the directory.
+      - name: A stale body nothing refers to
+        run: |
+          mkdir -p bodies
+          printf 'from an earlier run\n' > bodies/20260101-old-v1-1-ffffffffffff_example.com.patch
+
+      - uses: ./
+        with:
+          authors: ada@example.com
+          trees: local=/tmp/tree
+          filter: none
+          lore: "false"
+          output: pruned.json
+          patch-dir: bodies
+
+      - name: Check nothing was pruned on a report with no bodies
+        run: test -f bodies/20260101-old-v1-1-ffffffffffff_example.com.patch

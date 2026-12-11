@@ -93,6 +93,7 @@ export async function track({
   includeLore = true,
   loreLimit = 200,
   exclude = [],
+  prune = true,
   previous = null,
   refresh = false,
   allowPartial = false,
@@ -251,6 +252,10 @@ export async function track({
     });
   }
 
+  /* A lore search that failed leaves patches without the link their body is
+     named after, which would make every one of those bodies look stale. */
+  let loreIncomplete = false;
+
   if (includeLore) {
     /** Subject+author, for attaching a posting to the commit it became. */
     const bySubject = new Map();
@@ -266,6 +271,7 @@ export async function track({
         const message = `lore search for ${author}: ${error.message}`;
         warnings.push(message);
         log(`WARN ${message}`);
+        loreIncomplete = true;
         continue;
       }
       log(`lore: ${entries.length} message(s) for ${author}`);
@@ -355,9 +361,18 @@ export async function track({
      leave thirteen patch bodies on the site that nothing links to. */
   const kept = standing.filter((patch) => !superseded.has(patch));
 
+  let removed = 0;
   if (patchDir) {
-    const { failures } = await fetchPatches(kept, { dir: patchDir, log });
+    const { failures, removed: gone } = await fetchPatches(kept, {
+      dir: patchDir,
+      fetchImpl,
+      /* Pruning answers "is this body still linked", and a failed lore search
+         makes that question unanswerable rather than answering it no. */
+      prune: prune && !loreIncomplete,
+      log,
+    });
     for (const failure of failures) warnings.push(`patch fetch ${failure}`);
+    removed = gone.length;
   }
 
   const summary = { total: kept.length, released: 0, mainline: 0, queued: 0, posted: 0 };
@@ -371,6 +386,7 @@ export async function track({
     carriedForward: carried.length,
     excluded: excluded.size,
     superseded: superseded.size,
+    pruned: removed,
     trees: treeReports,
     summary,
     warnings,

@@ -23,6 +23,7 @@ const { values } = parseArgs({
     filter: { type: "string", default: "tree:0" },
     "no-lore": { type: "boolean", default: false },
     exclude: { type: "string", multiple: true },
+    "no-prune": { type: "boolean", default: false },
     quiet: { type: "boolean", short: "q", default: false },
     help: { type: "boolean", short: "h", default: false },
   },
@@ -47,6 +48,7 @@ if (values.help || !values.author?.length) {
       `      --exclude <glob>   Do not report a series or subject matching this.\n` +
       `                         Repeatable. Anchored, so * is how you ask for\n` +
       `                         a substring: --exclude "*sysfb*"\n` +
+      `      --no-prune         Keep patch bodies nothing refers to any more.\n` +
       `  -q, --quiet            Only print the summary.\n`
   );
   process.exit(values.help ? 0 : 1);
@@ -65,6 +67,7 @@ const { result, changed, output } = await run({
   filter: values.filter,
   includeLore: !values["no-lore"],
   exclude: values.exclude ?? [],
+  prune: !values["no-prune"],
   log: values.quiet ? () => {} : (m) => process.stderr.write(`${m}\n`),
 });
 
