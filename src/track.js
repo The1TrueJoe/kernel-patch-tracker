@@ -156,6 +156,28 @@ export async function track({
     if (STATUS_RANK[status] > STATUS_RANK[patch.status]) patch.status = status;
   };
 
+  /** Where a commit found in `tree` puts the patch it belongs to. */
+  const place = async (patch, commit, tree, dir, newest) => {
+    if (!tree.tags) {
+      promote(patch, "queued");
+      return;
+    }
+
+    const { release, rc } = await releaseContaining(dir, commit.sha);
+    if (release) {
+      promote(patch, "released");
+      patch.release = patch.release ?? release;
+      patch.rc = patch.rc ?? rc;
+    } else {
+      promote(patch, "mainline");
+      patch.rc = patch.rc ?? rc;
+      patch.predictedRelease = patch.predictedRelease ?? nextRelease(rc ?? newest);
+    }
+  };
+
+  /* Kept so a second pass can read the same clones rather than cloning again. */
+  const scanned = [];
+
   for (const tree of trees) {
     log(`tree ${tree.name}: syncing ${tree.url}`);
     let dir;
@@ -222,24 +244,10 @@ export async function track({
     const newest = tree.tags ? await latestTag(dir) : null;
 
     for (const commit of commits) {
-      const patch = upsert(commit, tree.name);
-
-      if (!tree.tags) {
-        promote(patch, "queued");
-        continue;
-      }
-
-      const { release, rc } = await releaseContaining(dir, commit.sha);
-      if (release) {
-        promote(patch, "released");
-        patch.release = patch.release ?? release;
-        patch.rc = patch.rc ?? rc;
-      } else {
-        promote(patch, "mainline");
-        patch.rc = patch.rc ?? rc;
-        patch.predictedRelease = patch.predictedRelease ?? nextRelease(rc ?? newest);
-      }
+      await place(upsert(commit, tree.name), commit, tree, dir, newest);
     }
+
+    scanned.push({ tree, dir, refs, newest });
 
     treeReports.push({
       name: tree.name,
@@ -373,6 +381,64 @@ export async function track({
     });
     for (const failure of failures) warnings.push(`patch fetch ${failure}`);
     removed = gone.length;
+  }
+
+  /*
+   * A patch you carried belongs, in every tree, to whoever wrote it.
+   *
+   * lore is searched by sender, so carrying somebody else's patch in your
+   * series puts it in your results and it is reported as posted. `git am`
+   * preserves the author, though, so once a maintainer applies it the commit
+   * is theirs and a scan by your address can never match it again. The patch
+   * is then visible exactly while it is unapplied and vanishes the moment it
+   * lands, which leaves it saying "awaiting review" for ever.
+   *
+   * So the carried author is looked for too, in the clones already on disk,
+   * and only for a posting we know we carried: a commit under their address
+   * that matches none of those postings is their own other work, which is not
+   * ours to report. That keeps this from quietly adopting a contributor's
+   * entire history, which naming them in `authors` would do.
+   *
+   * This runs here because `carried` is read out of the patch body, which is
+   * only fetched once the trees have been scanned. A carried patch that was
+   * also dropped as superseded is therefore never looked for, which is the one
+   * gap left: it is a patch you carried, rerolled, and whose older posting was
+   * applied anyway.
+   */
+  const carriedRows = new Map();
+  for (const patch of kept) {
+    const email = patch.carried?.email;
+    if (!email || patch.trees.length) continue;
+    carriedRows.set(looseKey({ authorEmail: email, subject: patch.subject }), patch);
+  }
+
+  if (carriedRows.size) {
+    const emails = [...new Set(kept.map((patch) => patch.carried?.email).filter(Boolean))];
+    log(`carried: looking for ${carriedRows.size} patch(es) under ${emails.join(", ")}`);
+
+    let found = 0;
+    for (const { tree, dir, refs, newest } of scanned) {
+      const window = tree.tags ? since : treeSince;
+      const seen = new Set();
+
+      for (const ref of refs) {
+        for (const commit of await commitsByAuthor(dir, ref, emails, { since: window })) {
+          if (seen.has(commit.sha)) continue;
+          seen.add(commit.sha);
+
+          const patch = carriedRows.get(looseKey(commit));
+          if (!patch) continue;
+
+          if (!patch.trees.some((t) => t.name === tree.name)) {
+            patch.trees.push({ name: tree.name, sha: commit.sha, commitDate: commit.commitDate });
+            found++;
+          }
+          await place(patch, commit, tree, dir, newest);
+        }
+      }
+    }
+
+    log(`carried: ${found} tree placement(s) for patches written by somebody else`);
   }
 
   const summary = { total: kept.length, released: 0, mainline: 0, queued: 0, posted: 0 };

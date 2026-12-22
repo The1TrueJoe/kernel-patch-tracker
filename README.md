@@ -132,6 +132,16 @@ the lore half of this tool searches by *sender*: carrying a dependency patch in
 your own series puts it in your results, and reporting it as yours would be
 claiming someone else's work.
 
+It also decides where such a patch is looked for. `git am` preserves the author,
+so the moment a maintainer applies a patch you carried, the commit belongs to
+whoever wrote it and a scan by your address cannot match it again: the patch is
+visible exactly while it is unapplied and disappears when it lands, leaving it
+reported as awaiting review for ever. So the carried author is scanned for too,
+in the clones already on disk, and only for a posting you are known to have
+carried. A commit under their address matching none of those postings is their
+own other work and is not reported, which is what naming them in `authors` would
+get you instead.
+
 Set `patch-dir` and each patch is also fetched from lore as a plain file, with
 the mail envelope stripped — a raw lore message is about four fifths ARC seals
 and Received lines, so this keeps roughly a fifth of it. That exists because
