@@ -10,6 +10,7 @@ import {
   maintainersDiff,
   markMaintained,
   mergeSections,
+  orphanSections,
   parseMaintainers,
   touchedFiles,
 } from "../src/maintainers.js";
@@ -306,4 +307,95 @@ test("a patch with no body on disk is not judged", async () => {
 
   assert.equal(marked, 0);
   assert.equal(patches[0].maintained, undefined);
+});
+
+/* The seventh patch of the clock series adds the reset driver to the section
+   the third one created. Its hunk reaches neither the title nor the M: line,
+   so the F: line it adds is attributable to nobody from the text alone. */
+const SEVENTH_PATCH = `From: Joseph Telaak <joseph@telaak.dev>
+Subject: [PATCH v8 7/7] reset: Add Siflower SF19A2890 peripheral reset driver
+
+---
+diff --git a/MAINTAINERS b/MAINTAINERS
+index bbbb..cccc 100644
+--- a/MAINTAINERS
++++ b/MAINTAINERS
+@@ -25826,6 +25826,7 @@ F:\tDocumentation/devicetree/bindings/clock/siflower,sf19a2890-clk.yaml
+ F:\tdrivers/clk/siflower/clk-sf19a2890.c
++F:\tdrivers/reset/reset-sf19a2890-periphcrm.c
+ F:\tinclude/dt-bindings/clock/siflower,sf19a2890-clk.h
+ 
+diff --git a/drivers/reset/reset-sf19a2890-periphcrm.c b/drivers/reset/reset-sf19a2890-periphcrm.c
+new file mode 100644
+index 000000000000..dddd
+--- /dev/null
++++ b/drivers/reset/reset-sf19a2890-periphcrm.c
+@@ -0,0 +1,1 @@
++// SPDX-License-Identifier: GPL-2.0
+`;
+
+const CLOCKS = `
+SIFLOWER SF19A2890 CLOCK DRIVERS
+M:\tJoseph Telaak <joseph@telaak.dev>
+L:\tlinux-clk@vger.kernel.org
+S:\tMaintained
+F:\tdrivers/clk/siflower/clk-sf19a2890.c
+`;
+
+test("a block naming nobody is attached to the section it overlaps", () => {
+  const orphans = orphanSections(maintainersDiff(SEVENTH_PATCH));
+  assert.equal(orphans.length, 1);
+
+  const merged = mergeSections(parseMaintainers(CLOCKS, ME), orphans);
+  assert.equal(merged.length, 1);
+  const [section] = merged;
+  assert.equal(section.name, "SIFLOWER SF19A2890 CLOCK DRIVERS");
+  /* Everything the hunk shows, context included: those F: lines are in his
+     section too, and the clone's MAINTAINERS is months behind them. */
+  assert.deepEqual(section.files.sort(), [
+    "Documentation/devicetree/bindings/clock/siflower,sf19a2890-clk.yaml",
+    "drivers/clk/siflower/clk-sf19a2890.c",
+    "drivers/reset/reset-sf19a2890-periphcrm.c",
+    "include/dt-bindings/clock/siflower,sf19a2890-clk.h",
+  ]);
+});
+
+/* Silence can be read from context; an answer cannot. A hunk showing somebody
+   else's M: line is theirs however many paths it shares with yours. */
+test("a block naming somebody else is never attached", () => {
+  const text = `
+SOMEBODY ELSE'S SUBSYSTEM
+M:\tSomeone Else <someone@example.com>
+F:\tdrivers/clk/siflower/clk-sf19a2890.c
+F:\tdrivers/clk/not-yours.c
+`;
+  assert.deepEqual(orphanSections(text), []);
+
+  const [section] = mergeSections(parseMaintainers(CLOCKS, ME), orphanSections(text));
+  assert.deepEqual(section.files, ["drivers/clk/siflower/clk-sf19a2890.c"]);
+});
+
+/* And an unclaimed block that overlaps nothing of yours is not a section. */
+test("a block naming nobody and overlapping nothing is dropped", () => {
+  const text = `
+SIFIVE DRIVERS
+S:\tSupported
+F:\tdrivers/dma/sf-pdma/
+`;
+  assert.deepEqual(mergeSections(parseMaintainers(CLOCKS, ME), orphanSections(text)).length, 1);
+});
+
+test("an unclaimed block cannot mark a patch on its own", async () => {
+  const dir = await write({ "seventh.patch": SEVENTH_PATCH });
+  const patches = [{ patch: "seventh.patch" }];
+
+  /* No base, so nothing is known to be his and the orphan has nothing to
+     attach to: the reset driver is somebody's, but not provably his. */
+  const { marked } = await markMaintained(patches, { dir, emails: ME, base: "" });
+  assert.equal(marked, 0);
+
+  const second = [{ patch: "seventh.patch" }];
+  const { marked: withBase } = await markMaintained(second, { dir, emails: ME, base: CLOCKS });
+  assert.equal(withBase, 1);
+  assert.deepEqual(second[0].maintains, ["SIFLOWER SF19A2890 CLOCK DRIVERS"]);
 });

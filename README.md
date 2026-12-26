@@ -172,6 +172,16 @@ and the driver patch the next — so sections are merged by name before anything
 is matched against them, and a hunk sitting too far below its own title to
 include it is matched back by the `F:` lines it has in common with one.
 
+That last part carries more weight than it sounds like. A hunk adding one `F:`
+line to a section often reaches neither the title above it nor the `M:` line,
+so the paths it covers are attributable to nobody from the text alone: the
+seventh patch of a series, adding its reset driver to a section the third one
+created, is exactly this. A block that names no maintainer at all is therefore
+attached to a section already known to be yours when the two have an `F:` line
+in common, and is dropped when they do not — it is never a section on its own.
+A block naming somebody *else* is never attached, however many paths it shares
+with yours. Silence can be read from context; an answer cannot.
+
 Paths come from the patch's own diff headers, which is why this needs
 `patch-dir`: without the body there is nothing to read. A patch whose body is
 missing is left unmarked rather than marked false, because being unable to see a

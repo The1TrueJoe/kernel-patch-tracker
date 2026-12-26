@@ -56,45 +56,63 @@ export function fileMatcher(pattern) {
  * block with no `F:` line is dropped because it says nothing about which files
  * are covered. That also quietly discards the file's long prose preamble.
  */
+function blocks(text) {
+  return String(text ?? "")
+    .replace(/\r\n/g, "\n")
+    .split(/\n[ \t]*\n/)
+    .map((block) => {
+      let name = null;
+      const maintainers = [];
+      const files = [];
+      const exclude = [];
+
+      for (const line of block.split("\n")) {
+        if (!line.trim()) continue;
+        const tag = line.match(TAG);
+        if (!tag) {
+          /* The first line that is not a tag is the section's title. A hunk can
+             begin below it, and then the section is nameless but still real. */
+          name = name ?? line.trim();
+          continue;
+        }
+
+        const [, key, value] = tag;
+        if (key === "M") maintainers.push((value.match(/<([^>]+)>/)?.[1] ?? value).trim().toLowerCase());
+        else if (key === "F") files.push(value.trim());
+        else if (key === "X") exclude.push(value.trim());
+      }
+
+      return { name, maintainers, files, exclude };
+    })
+    .filter((block) => block.files.length);
+}
+
 export function parseMaintainers(text, emails) {
   const wanted = new Set((emails ?? []).map((email) => String(email).toLowerCase()));
   if (!wanted.size) return [];
 
-  const sections = [];
+  return blocks(text)
+    .filter((block) => block.maintainers.some((email) => wanted.has(email)))
+    .map(({ name, files, exclude }) => ({ name, files, exclude }));
+}
 
-  for (const block of String(text ?? "")
-    .replace(/\r\n/g, "\n")
-    .split(/\n[ \t]*\n/)) {
-    let name = null;
-    let mine = false;
-    const files = [];
-    const exclude = [];
-
-    for (const line of block.split("\n")) {
-      if (!line.trim()) continue;
-      const tag = line.match(TAG);
-      if (!tag) {
-        /* The first line that is not a tag is the section's title. A hunk can
-           begin below it, and then the section is nameless but still real. */
-        name = name ?? line.trim();
-        continue;
-      }
-
-      const [, key, value] = tag;
-      if (key === "M") {
-        const email = value.match(/<([^>]+)>/)?.[1] ?? value;
-        if (wanted.has(email.trim().toLowerCase())) mine = true;
-      } else if (key === "F") {
-        files.push(value.trim());
-      } else if (key === "X") {
-        exclude.push(value.trim());
-      }
-    }
-
-    if (mine && files.length) sections.push({ name, files, exclude });
-  }
-
-  return sections;
+/**
+ * Blocks that cover files and name no maintainer at all.
+ *
+ * A hunk adding one `F:` line to an existing section often reaches neither the
+ * title above it nor the `M:` line, and then the paths it covers belong to
+ * nobody as far as the text goes — the seventh patch of a series adding the
+ * reset driver to a section the third patch created is exactly this. These are
+ * never a section on their own: `mergeSections` only attaches one to a section
+ * already known to be yours, and only when they have an `F:` line in common.
+ *
+ * A block naming somebody else is not here. That is the distinction worth
+ * drawing: silence can be attributed from context, an answer cannot.
+ */
+export function orphanSections(text) {
+  return blocks(text)
+    .filter((block) => !block.maintainers.length)
+    .map(({ name, files, exclude }) => ({ name, files, exclude }));
 }
 
 /**
@@ -193,7 +211,7 @@ export function covers(sections, files) {
  * it — which is the whole point, since the driver and its binding are one piece
  * of work with one maintainer.
  */
-export function mergeSections(sections) {
+export function mergeSections(sections, orphans = []) {
   const copy = (section) => ({
     name: section.name ?? null,
     files: [...(section.files ?? [])],
@@ -234,6 +252,21 @@ export function mergeSections(sections) {
     else merged.push(one);
   }
 
+  /* Blocks that claim nobody, attached by the same overlap and never standing
+     alone. Repeated to a fixed point, because attaching one can give another
+     the `F:` line it overlaps on. */
+  let pending = (orphans ?? []).map(copy);
+  while (pending.length) {
+    const left = [];
+    for (const one of pending) {
+      const host = merged.find((candidate) => one.files.some((file) => candidate.files.includes(file)));
+      if (host) absorb(host, one);
+      else left.push(one);
+    }
+    if (left.length === pending.length) break;
+    pending = left;
+  }
+
   return merged;
 }
 
@@ -255,8 +288,13 @@ export async function markMaintained(patches, { dir, emails, base = "", log = ()
   }
 
   const declared = [];
-  for (const body of bodies.values()) declared.push(...parseMaintainers(maintainersDiff(body), emails));
-  const sections = mergeSections([...parseMaintainers(base, emails), ...declared]);
+  const orphans = [];
+  for (const body of bodies.values()) {
+    const diff = maintainersDiff(body);
+    declared.push(...parseMaintainers(diff, emails));
+    orphans.push(...orphanSections(diff));
+  }
+  const sections = mergeSections([...parseMaintainers(base, emails), ...declared], orphans);
 
   if (!sections.length) return { marked: 0, sections };
 
