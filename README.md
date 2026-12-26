@@ -101,16 +101,26 @@ Release tags follow the **name** `mainline`, not a URL — point `mainline=` at 
 mirror and its tags are still read as kernel releases, while a `vX.Y` tag on any
 other tree is treated as a snapshot and ignored.
 
-**You almost certainly want just `mainline` and `linux-next`, which is the
-default.** linux-next is rebuilt daily out of around 200 subsystem trees, so a
-patch applied to any of them appears there within a day. Naming the subsystem
-tree as well only changes the reported label from `linux-next` to `iwl-next`.
+**`mainline` and `linux-next` is the default, and most of the time it is
+enough.** linux-next is rebuilt daily out of around 200 subsystem trees, so a
+patch applied to any of them usually appears there within a day, and naming the
+subsystem tree as well only changes the reported label from `linux-next` to
+`iwl-next`.
 
-Measured on a real contributor's trees: linux-next found all 16 queued patches;
-`net-next`, `iwl-next`, `net`, `asoc`, `iio` and `drm-misc` between them found
-none that linux-next had missed. Each of those costs around 500 MB of clone, and
-two of them could not be bounded at all (see below). Name one only when the label
-matters more to you than the gigabytes.
+Measured on a real contributor's trees, linux-next found 16 of the 17 patches
+sitting in a maintainer tree, and `net-next`, `iwl-next`, `asoc`, `iio` and
+`drm-misc` between them found none it had missed. The seventeenth is the reason
+to read the rest of this paragraph: a binding sent as `[PATCH net-next]` was
+applied to `netdev/net` `main` instead, and four days later linux-next still
+answered "not reachable from any reference in this repository" for it. A patch
+is in linux-next when the tree that took it has been pulled, which is not the
+same as when the maintainer took it, and a fixes tree merging straight up can
+miss a cycle entirely.
+
+So: name the trees your own work actually goes to, and name the fixes tree
+beside the development one. Each costs around 500 MB of clone and two of them
+cannot be bounded at all (see below), which is the price of not reporting
+applied work as unreviewed.
 
 ## Series, and the patches themselves
 
