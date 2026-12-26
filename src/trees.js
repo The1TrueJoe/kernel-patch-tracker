@@ -31,6 +31,14 @@ export const KNOWN_TREES = {
    * default branch finds nothing and reports applied patches as still waiting
    * on review. Where a subsystem stages work twice, the staging branch is
    * listed first, because that is where a patch appears soonest.
+   *
+   * The fixes branch is listed too, and is not optional. Which branch takes a
+   * patch is the maintainer's call, not the sender's: a patch sent as
+   * `[PATCH net-next]` can be applied to `net`, and one sent to `usb-next` can
+   * go to `usb-linus`. Scanning only the development branch reports those as
+   * still awaiting review for the months until the merge window carries them
+   * into mainline, which is the one kind of wrong answer this tool exists to
+   * avoid.
    */
   net: { url: "https://git.kernel.org/pub/scm/linux/kernel/git/netdev/net.git", refs: ["main"] },
   "net-next": {
@@ -47,34 +55,40 @@ export const KNOWN_TREES = {
   },
   asoc: {
     url: "https://git.kernel.org/pub/scm/linux/kernel/git/broonie/sound.git",
-    refs: ["for-next"],
+    refs: ["for-next", "for-linus"],
   },
   sound: {
     url: "https://git.kernel.org/pub/scm/linux/kernel/git/broonie/sound.git",
-    refs: ["for-next"],
+    refs: ["for-next", "for-linus"],
   },
-  spi: { url: "https://git.kernel.org/pub/scm/linux/kernel/git/broonie/spi.git", refs: ["for-next"] },
+  spi: {
+    url: "https://git.kernel.org/pub/scm/linux/kernel/git/broonie/spi.git",
+    refs: ["for-next", "for-linus"],
+  },
   regulator: {
     url: "https://git.kernel.org/pub/scm/linux/kernel/git/broonie/regulator.git",
-    refs: ["for-next"],
+    refs: ["for-next", "for-linus"],
   },
   usb: {
     url: "https://git.kernel.org/pub/scm/linux/kernel/git/gregkh/usb.git",
-    refs: ["usb-testing", "usb-next"],
+    refs: ["usb-testing", "usb-next", "usb-linus"],
   },
   "char-misc": {
     url: "https://git.kernel.org/pub/scm/linux/kernel/git/gregkh/char-misc.git",
-    refs: ["char-misc-testing", "char-misc-next"],
+    refs: ["char-misc-testing", "char-misc-next", "char-misc-linus"],
   },
   staging: {
     url: "https://git.kernel.org/pub/scm/linux/kernel/git/gregkh/staging.git",
-    refs: ["staging-testing", "staging-next"],
+    refs: ["staging-testing", "staging-next", "staging-linus"],
   },
   tty: {
     url: "https://git.kernel.org/pub/scm/linux/kernel/git/gregkh/tty.git",
-    refs: ["tty-testing", "tty-next"],
+    refs: ["tty-testing", "tty-next", "tty-linus"],
   },
-  "drm-misc": { url: "https://gitlab.freedesktop.org/drm/misc/kernel.git", refs: ["drm-misc-next"] },
+  "drm-misc": {
+    url: "https://gitlab.freedesktop.org/drm/misc/kernel.git",
+    refs: ["drm-misc-next", "drm-misc-fixes"],
+  },
   drm: { url: "https://gitlab.freedesktop.org/drm/kernel.git", refs: ["drm-next"] },
   pci: { url: "https://git.kernel.org/pub/scm/linux/kernel/git/pci/pci.git", refs: ["next"] },
   mmc: { url: "https://git.kernel.org/pub/scm/linux/kernel/git/ulfh/mmc.git", refs: ["next"] },

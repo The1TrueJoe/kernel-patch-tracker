@@ -47,10 +47,25 @@ test("the tree called mainline carries release tags, whatever its URL", () => {
    on a named one, so scanning the default would report applied patches as still
    awaiting review. Staging branches come first, being where work lands soonest. */
 test("maintainer trees name the branches work is actually applied to", () => {
-  assert.deepEqual(resolveTree("usb").refs, ["usb-testing", "usb-next"]);
+  assert.deepEqual(resolveTree("usb").refs, ["usb-testing", "usb-next", "usb-linus"]);
   assert.deepEqual(resolveTree("iio").refs, ["testing", "togreg", "fixes-togreg"]);
-  assert.deepEqual(resolveTree("asoc").refs, ["for-next"]);
+  assert.deepEqual(resolveTree("asoc").refs, ["for-next", "for-linus"]);
   assert.deepEqual(resolveTree("mainline").refs, ["master"]);
+});
+
+/* Which branch takes a patch is the maintainer's call, not the sender's: one
+   sent to a development branch can be applied to the fixes branch instead, and
+   scanning only the first reports it as awaiting review for months. */
+test("every staged tree names its fixes branch too", () => {
+  for (const name of ["usb", "char-misc", "staging", "tty", "asoc", "sound", "spi", "regulator"]) {
+    const refs = resolveTree(name).refs;
+    assert.ok(
+      refs.some((ref) => ref.endsWith("-linus") || ref === "for-linus"),
+      `${name} names no fixes branch: ${refs.join(", ")}`
+    );
+  }
+  assert.deepEqual(resolveTree("drm-misc").refs, ["drm-misc-next", "drm-misc-fixes"]);
+  assert.deepEqual(resolveTree("net").refs, ["main"]);
 });
 
 test("an explicit #ref overrides the known branches", () => {
