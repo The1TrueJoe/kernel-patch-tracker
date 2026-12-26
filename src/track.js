@@ -3,6 +3,7 @@ import {
   describeHead,
   filterApplied,
   latestTag,
+  readFileAt,
   releaseContaining,
   revParse,
   syncTree,
@@ -19,6 +20,7 @@ import {
   STATUS_RANK,
   subsystemOf,
 } from "./patch.js";
+import { markMaintained } from "./maintainers.js";
 import { fetchPatches } from "./patchfile.js";
 import { isExcluded, supersededPatches } from "./select.js";
 import { resolveTrees } from "./trees.js";
@@ -441,6 +443,30 @@ export async function track({
     log(`carried: ${found} tree placement(s) for patches written by somebody else`);
   }
 
+  /*
+   * Which of it touches code you maintain.
+   *
+   * Last, because it reads the patch bodies, which only exist once they have
+   * been fetched. It says nothing about who wrote a patch: one you carried for
+   * somebody else into a driver of yours is theirs and yours at once, and the
+   * only claim being made here is about the files.
+   */
+  let maintained = 0;
+  if (patchDir) {
+    const mainline = scanned.find(({ tree }) => tree.tags) ?? scanned[0];
+    const base = mainline ? await readFileAt(mainline.dir, mainline.refs[0], "MAINTAINERS") : null;
+    if (mainline && base === null) {
+      log(`maintainer: could not read MAINTAINERS from ${mainline.tree.name}, going by what the patches declare`);
+    }
+
+    ({ marked: maintained } = await markMaintained(kept, {
+      dir: patchDir,
+      emails: authors,
+      base: base ?? "",
+      log,
+    }));
+  }
+
   const summary = { total: kept.length, released: 0, mainline: 0, queued: 0, posted: 0 };
   for (const patch of kept) summary[patch.status]++;
 
@@ -453,6 +479,7 @@ export async function track({
     excluded: excluded.size,
     superseded: superseded.size,
     pruned: removed,
+    maintained,
     trees: treeReports,
     summary,
     warnings,

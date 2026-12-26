@@ -149,6 +149,40 @@ lore sends no `Access-Control-Allow-Origin`, so a page cannot fetch a patch from
 the browser; it has to be given one from its own origin. Patches already on disk
 are not re-fetched, and the rest go one at a time with a pause between.
 
+## Code you maintain
+
+Sending a patch to a subsystem and maintaining that subsystem are different
+kinds of work, and a list that reports them identically flattens the most
+interesting distinction on it. With `patch-dir` set, a patch touching a path
+`MAINTAINERS` puts under one of `authors` gets `maintained: true` and a
+`maintains` naming the sections it falls under, and the `maintained` output
+counts them. Only `M:` counts — `R:` is a designated reviewer and `L:` a list,
+and being asked to look at a driver is not owning it.
+
+Two sources, because either one alone is wrong half the time.
+
+**Mainline's `MAINTAINERS`,** read out of the clone that is already on disk.
+Authoritative, and always behind: a new driver is exactly the case where you are
+obviously its maintainer and mainline has never heard of the section.
+
+**The sections a tracked patch adds.** A patch adding `M: <you>` together with
+`F:` lines states the claim itself, months before any tree agrees. A series
+spreads one section over several patches — the binding patch adds one `F:` line
+and the driver patch the next — so sections are merged by name before anything
+is matched against them, and a hunk sitting too far below its own title to
+include it is matched back by the `F:` lines it has in common with one.
+
+Paths come from the patch's own diff headers, which is why this needs
+`patch-dir`: without the body there is nothing to read. A patch whose body is
+missing is left unmarked rather than marked false, because being unable to see a
+diff is not evidence about what it touches. `F:` and `X:` patterns are globbed
+as `MAINTAINERS` means them, except that `*` stops at a slash, so
+`drivers/net/*.c` does not quietly claim a subdirectory.
+
+It says nothing about who wrote a patch. One you carried for somebody else into
+a driver of yours is theirs and yours at once, and the only claim being made
+here is about the files.
+
 ## What is not reported
 
 Found is not the same as worth reporting, and two kinds of patch are real,
@@ -199,7 +233,7 @@ having gone stale. Set `prune: false` to keep them all.
 ## Outputs
 
 `json-path`, `changed`, `total`, `released`, `queued`, `posted`, `summary`,
-`carried-forward`, `excluded`, `superseded`, `pruned`.
+`carried-forward`, `excluded`, `superseded`, `pruned`, `maintained`.
 
 `changed` is the useful one: it compares against the file already on disk and
 ignores the timestamp, so a day where nothing moved does not produce a commit.

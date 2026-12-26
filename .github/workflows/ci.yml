@@ -30,7 +30,9 @@ jobs:
           git config user.name "Ada Lovelace"
           git config user.email "ada@example.com"
           git commit -q --allow-empty -m "net: dsa: b53: add LED support"
-          git commit -q --allow-empty -m "iio: adc: ad7779: fix the gain table"
+          printf 'A DRIVER\nM:\tada@example.com\nS:\tMaintained\nF:\tdrivers/misc/ada.c\n' > MAINTAINERS
+          git add MAINTAINERS
+          git commit -q -m "iio: adc: ad7779: fix the gain table"
           git tag v7.5
 
       - uses: ./
@@ -78,6 +80,7 @@ jobs:
           printf 'from an earlier run\n' > bodies/20260101-old-v1-1-ffffffffffff_example.com.patch
 
       - uses: ./
+        id: pruned
         with:
           authors: ada@example.com
           trees: local=/tmp/tree
@@ -88,3 +91,11 @@ jobs:
 
       - name: Check nothing was pruned on a report with no bodies
         run: test -f bodies/20260101-old-v1-1-ffffffffffff_example.com.patch
+
+      # The same run reads MAINTAINERS out of the tree it just scanned, which is
+      # the one part of maintainership a unit test cannot reach. With no lore
+      # there are no patch bodies, so nothing can be marked — what this proves
+      # is that the pass runs against a real clone and claims nothing without a
+      # diff to read.
+      - name: Check nothing was claimed without a body to read it from
+        run: test "${{ steps.pruned.outputs.maintained }}" = "0"

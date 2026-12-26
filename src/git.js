@@ -280,3 +280,20 @@ export async function revParse(dir, ref) {
     return null;
   }
 }
+
+/**
+ * One file's contents at `ref`, or null when it cannot be read.
+ *
+ * The clone is filtered down to the commit graph, so this is the one thing
+ * here that needs an object the clone does not already hold: git fetches the
+ * blob from the promisor remote on demand. That costs a round trip and works
+ * only while the remote is reachable, which is why every caller has to accept
+ * null as an answer rather than treating it as a failed run.
+ */
+export async function readFileAt(dir, ref, file) {
+  try {
+    return await git(["show", `${ref}:${file}`], { cwd: dir });
+  } catch {
+    return null;
+  }
+}

@@ -85,6 +85,8 @@ outputs:
     description: Postings dropped because a later version of their series replaced them.
   pruned:
     description: Patch bodies deleted from `patch-dir` because nothing refers to them any more.
+  maintained:
+    description: Patches touching a path MAINTAINERS puts under one of `authors`. Needs `patch-dir`, because the paths come from the patch body.
   summary:
     description: The counts as a JSON object.
 
